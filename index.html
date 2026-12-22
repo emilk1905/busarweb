@@ -1,0 +1,2473 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAR MAP Web (MQTT + 4-FSK)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --bg: #11161d;
+      --panel: #18202a;
+      --border: #2a3646;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text);
+      display: flex; height: 100vh; overflow: hidden;
+    }
+    #sidebar {
+      width: 380px; min-width: 260px; max-width: 720px; flex: 0 0 auto;
+      background: var(--panel); display: flex; flex-direction: column;
+    }
+    #sidebarResizer {
+      flex: 0 0 6px; width: 6px; background: var(--border);
+      cursor: col-resize; touch-action: none; transition: background .12s;
+      position: relative; z-index: 950;
+    }
+    #sidebarResizer:hover, #sidebarResizer.dragging { background: var(--accent); }
+    #header {
+      padding: 10px 14px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    #header h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .3px; white-space: nowrap; }
+    #fileWarn {
+      display: none; padding: 7px 12px; font-size: 11px; line-height: 1.35;
+      background: rgba(245,158,11,.14); border-bottom: 1px solid rgba(245,158,11,.35);
+      color: #fde68a;
+    }
+    .pill {
+      font-size: 11px; padding: 2px 7px; border-radius: 3px;
+      background: #273244; color: var(--muted); font-weight: 600; white-space: nowrap;
+    }
+    .pill.ok { background: rgba(34,197,94,.2); color: #86efac; }
+    .pill.warn { background: rgba(245,158,11,.2); color: #fcd34d; }
+    .pill.err { background: rgba(239,68,68,.2); color: #fca5a5; }
+    .tabs { display: flex; border-bottom: 1px solid var(--border); }
+    .tab {
+      flex: 1; padding: 9px 4px; text-align: center; font-size: 12px;
+      cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent;
+      background: transparent; border-top: 0; border-left: 0; border-right: 0; border-radius: 0;
+    }
+    .tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+    .pane { display: none; padding: 12px; overflow-y: auto; flex: 1; font-size: 12.5px; }
+    .pane.active { display: block; }
+    #mapWrap { position: relative; flex: 1; height: 100%; min-width: 240px; }
+    #map { width: 100%; height: 100%; background: #0b0f14; }
+    #btnLayers {
+      position: absolute; top: 10px; right: 10px; z-index: 860;
+      background: rgba(24,32,42,.95); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 12px; border-radius: 4px; font-size: 12px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0,0,0,.45);
+    }
+    #btnLayers:hover { background: #233041; }
+    #sectorsPanel {
+      position: absolute; top: 48px; right: 10px; z-index: 800;
+      width: 262px; max-width: calc(100% - 20px); max-height: calc(100vh - 64px);
+      background: rgba(24,32,42,.94); border: 1px solid var(--border); border-radius: 4px;
+      box-shadow: 0 6px 20px rgba(0,0,0,.5); display: flex; flex-direction: column; overflow: hidden;
+    }
+    .sp-head {
+      padding: 7px 10px; border-bottom: 1px solid var(--border); background: #11161d;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 700;
+    }
+    .sp-head-btns { display: flex; gap: 4px; align-items: center; }
+    .sp-body {
+      padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+    }
+    #sectorsPanel.collapsed .sp-body { display: none; }
+    #layersModal {
+      display: none; position: absolute; top: 48px; right: 10px; z-index: 900;
+      width: 440px; max-width: calc(100% - 20px); max-height: calc(100vh - 68px);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 4px;
+      box-shadow: 0 10px 28px rgba(0,0,0,.6); overflow: hidden; flex-direction: column;
+    }
+    #layersModal.open { display: flex; }
+    .lm-head {
+      padding: 9px 12px; border-bottom: 1px solid var(--border); background: #11161d;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; font-weight: 700;
+    }
+    .lm-body { padding: 10px 12px; overflow-y: auto; }
+    .layer-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .layer-card {
+      border: 1px solid var(--border); border-radius: 4px; padding: 4px;
+      background: #0f141b; cursor: pointer; text-align: center; position: relative;
+      transition: border-color .12s;
+    }
+    .layer-card:hover { border-color: #64748b; }
+    .layer-card.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .layer-card.active::after {
+      content: '✓'; position: absolute; top: 6px; right: 6px; width: 16px; height: 16px;
+      border-radius: 3px; background: var(--accent); color: #fff; font-size: 10px;
+      display: flex; align-items: center; justify-content: center; font-weight: 700;
+    }
+    .swatch {
+      width: 100%; height: 46px; border-radius: 3px; border: 1px solid rgba(255,255,255,.08);
+      margin-bottom: 4px; display: flex; align-items: flex-end; justify-content: flex-start;
+      padding: 2px 4px; font-size: 9px; font-weight: 700; color: rgba(255,255,255,.9);
+      text-shadow: 0 1px 2px rgba(0,0,0,.85);
+    }
+    .layer-name { font-size: 10.5px; line-height: 1.2; color: var(--text); }
+    .hgm-box {
+      margin-top: 10px; padding: 8px; border: 1px solid var(--border);
+      border-radius: 4px; background: #131a22;
+    }
+    /* Mini Object Create/Edit Dialog */
+    #objDialogBackdrop {
+      display: none; position: fixed; inset: 0; z-index: 1100;
+      background: rgba(0,0,0,.55); align-items: center; justify-content: center;
+    }
+    #objDialogBackdrop.open { display: flex; }
+    #objDialog {
+      width: 310px; max-width: calc(100vw - 24px);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 4px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.65); overflow: hidden;
+    }
+    .od-head {
+      padding: 9px 12px; background: #11161d; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; font-weight: 700;
+    }
+    .od-body { padding: 10px 12px 12px; }
+    label { display: block; font-size: 11px; color: var(--muted); margin-top: 8px; margin-bottom: 3px; }
+    input, select, textarea {
+      width: 100%; padding: 6px 8px; border-radius: 3px;
+      border: 1px solid var(--border); background: #0f141b; color: var(--text);
+      font-size: 12px; font-family: inherit;
+    }
+    textarea { resize: vertical; min-height: 54px; }
+    input[type="checkbox"] { width: auto; }
+    .chk-row {
+      display: flex; align-items: center; gap: 7px; margin-top: 8px;
+      font-size: 11.5px; color: var(--text); cursor: pointer;
+    }
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+    button {
+      padding: 6px 9px; border-radius: 3px; border: 1px solid var(--border);
+      background: #233041; color: var(--text); cursor: pointer; font-size: 12px; font-weight: 600;
+    }
+    button:hover { background: #2d3e54; }
+    button.primary { background: #1d4ed8; border-color: #2563eb; color: #fff; }
+    button.primary:hover { background: #2563eb; }
+    button.success { background: #15803d; border-color: #16a34a; color: #fff; }
+    button.danger { background: #b91c1c; border-color: #dc2626; color: #fff; }
+    button.fsk { background: #6b21a8; border-color: #7e22ce; color: #fff; }
+    button.active-mode { background: #b45309; border-color: #f59e0b; color: #fff; }
+    button.sm { padding: 2px 6px; font-size: 10.5px; }
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .btn-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+    .card {
+      border: 1px solid var(--border); border-radius: 4px; padding: 9px;
+      margin-bottom: 10px; background: #131a22;
+    }
+    .card h3 {
+      margin: 0 0 6px 0; font-size: 12.5px; color: #cbd5e1;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .stats-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .stat {
+      background: #0b0f14; border: 1px solid var(--border); border-radius: 3px;
+      padding: 5px; text-align: center; font-size: 10.5px; color: var(--muted);
+    }
+    .stat b { display: block; font-size: 14px; color: var(--text); }
+    .item {
+      border: 1px solid var(--border); border-radius: 3px; padding: 7px;
+      margin-top: 6px; background: #0f141b;
+    }
+    #sectorsList .item { margin-top: 0; }
+    .item-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .item-actions { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
+    .src-badge { font-size: 9.5px; padding: 1px 5px; border-radius: 2px; font-weight: 700; white-space: nowrap; }
+    .src-LOCAL { background: #334155; color: #e2e8f0; }
+    .src-MQTT { background: #1d4ed8; color: #dbeafe; }
+    .src-FSK { background: #7e22ce; color: #f3e8ff; }
+    .src-IMPORT { background: #0f766e; color: #ccfbf1; }
+    .meter-wrap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+    .meter {
+      background: #0b0f14; border: 1px solid var(--border); border-radius: 3px;
+      height: 54px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+      padding: 2px; font-size: 9px; color: var(--muted);
+    }
+    .meter-bar { width: 100%; background: var(--accent); border-radius: 2px; height: 2%; transition: height .05s linear; }
+    .meter.hit .meter-bar { background: var(--ok); }
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+      background: #0b0f14; border: 1px solid var(--border); border-radius: 3px;
+      padding: 8px; max-height: calc(100vh - 150px); overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+    }
+    .hint { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+    .user-label {
+      background: rgba(15, 20, 27, 0.9); color: #e2e8f0; border: 1px solid #475569;
+      padding: 2px 6px; border-radius: 2px; font-size: 11px; font-weight: 600; white-space: nowrap;
+    }
+    .sector-label {
+      background: rgba(15, 20, 27, 0.85); color: #f1f5f9; border: 1px solid #64748b;
+      padding: 1px 5px; border-radius: 2px; font-size: 10px; font-weight: 600; white-space: nowrap;
+    }
+    #modeBanner {
+      position: absolute; top: 10px; left: 54px; z-index: 800;
+      background: rgba(15, 20, 27, 0.92); border: 1px solid var(--warn);
+      color: #fde68a; padding: 6px 12px; border-radius: 3px; font-size: 12px;
+      display: none; pointer-events: none;
+    }
+    #toast {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 1200;
+      background: #1e293b; border: 1px solid var(--border); color: var(--text);
+      padding: 9px 14px; border-radius: 4px; font-size: 12px; display: none; max-width: 480px;
+      box-shadow: 0 6px 18px rgba(0,0,0,.55);
+    }
+    code { color: #93c5fd; font-size: 10.5px; }
+  </style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="header">
+    <h1>SAR MAP Web</h1>
+    <div style="display:flex;gap:5px;">
+      <span id="mqttBadge" class="pill">MQTT: Kapalı</span>
+      <span id="fskBadge" class="pill">RX: Kapalı</span>
+    </div>
+  </div>
+  <div id="fileWarn">
+    Sayfa <code>file://</code> olarak açıldı. OpenStreetMap 403 verir ve mikrofon izni sorun çıkarabilir.<br>
+    Klasörde <code>python -m http.server 8080</code> çalıştırıp <code>http://localhost:8080/</code> üzerinden açın.
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="objects">Harita/Nesne</button>
+    <button class="tab" data-tab="mqtt">MQTT</button>
+    <button class="tab" data-tab="fsk">4-FSK</button>
+    <button class="tab" data-tab="logs">Kayıtlar</button>
+  </div>
+
+  <!-- TAB: OBJECTS -->
+  <div class="pane active" id="tab-objects">
+    <div class="card">
+      <h3>Çizim & Konum Araçları</h3>
+      <div class="btn-grid">
+        <button id="btnModeView" class="active-mode">Gezin / Seç</button>
+        <button id="btnModePoi">+ POI Ekle</button>
+        <button id="btnModeSector">+ Sektör Çiz</button>
+        <button id="btnModeBearing">+ Kerteriz Çiz</button>
+      </div>
+      <div id="sectorActions" style="display:none; margin-top:8px;">
+        <div class="hint" id="sectorHint">En az 3 köşe seçin.</div>
+        <div class="btn-grid">
+          <button id="btnFinishSector" class="success">Sektörü Bitir</button>
+          <button id="btnCancelDraw" class="danger">İptal</button>
+        </div>
+      </div>
+      <div id="bearingActions" style="display:none; margin-top:8px;">
+        <div class="hint" id="bearingHint">Başlangıç ve hedef noktasına tıklayın.</div>
+        <button id="btnCancelBearing" class="danger" style="width:100%; margin-top:4px;">İptal</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Kendi Konumum & İletim</h3>
+      <div class="row">
+        <button id="btnMyGps">Tarayıcı GPS</button>
+        <button id="btnModeMyPos">Haritadan Seç</button>
+      </div>
+      <div id="myPosInfo" class="hint">Konum henüz ayarlanmadı.</div>
+      <div class="btn-grid">
+        <button id="btnPubMyPosMqtt" class="primary">Konumu MQTT Gönder</button>
+        <button id="btnPubMyPosFsk" class="fsk">Konumu 4-FSK Gönder</button>
+      </div>
+      <div class="btn-grid" style="margin-top:5px;">
+        <button id="btnExportMyGpx" class="sm">Kendi İzimi (.gpx)</button>
+        <button id="btnClearMyTrack" class="sm">Kendi İzimi Temizle</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Dışa / İçe Aktarma (GPX / KML)</h3>
+      <div class="btn-grid-3">
+        <button id="btnExportPoisKml" class="sm">POI .kml</button>
+        <button id="btnExportSectorsKml" class="sm">Sektör .kml</button>
+        <button id="btnExportAllGpx" class="sm">Tüm İz .gpx</button>
+      </div>
+      <div class="btn-grid" style="margin-top:6px;">
+        <button id="btnImportGpx" class="sm">GPX İçe Aktar (.gpx)</button>
+        <button id="btnImportKml" class="sm">KML İçe Aktar (.kml)</button>
+      </div>
+      <input id="fileImportGpx" type="file" accept=".gpx,application/gpx+xml,text/xml" style="display:none;" />
+      <input id="fileImportKml" type="file" accept=".kml,application/vnd.google-earth.kml+xml,text/xml" style="display:none;" />
+      <div class="hint">İçe aktarılan dosyalar yalnızca yerelde açılır; MQTT/4-FSK'ya otomatik gönderilmez.</div>
+    </div>
+
+    <div class="card">
+      <h3>
+        <span>Kullanıcılar (<span id="userCount">0</span>)</span>
+        <label style="margin:0;display:flex;align-items:center;gap:4px;font-weight:400;cursor:pointer;">
+          <input id="chkShowTracks" type="checkbox" checked />
+          <span>İzleri Göster</span>
+        </label>
+      </h3>
+      <div id="userList" class="hint">Henüz kullanıcı konumu yok.</div>
+    </div>
+
+    <div class="card" id="gpxTracksCard" style="display:none;">
+      <h3>İçe Aktarılan GPX İzleri (<span id="gpxTrackCount">0</span>)</h3>
+      <div id="gpxTrackList"></div>
+    </div>
+
+    <div class="card">
+      <h3>Nesneler (<span id="objCount">0</span>)</h3>
+      <div id="objList" class="hint">Henüz nesne yok. (Sektörler sağ üst panelde listelenir.)</div>
+    </div>
+  </div>
+
+  <!-- TAB: MQTT -->
+  <div class="pane" id="tab-mqtt">
+    <div class="card">
+      <h3>Ekip / Çağrı Adı</h3>
+      <label style="margin-top:0;">Ekip / Çağrı Adı (harita etiketi — MQTT hesabından bağımsız)</label>
+      <input id="senderName" type="text" value="Web-1" maxlength="40" placeholder="Örn: Ekip-1, Web-1" />
+      <div class="hint">Konum, POI, sektör ve kerteriz paketlerinde <code>sender</code> olarak gider.</div>
+    </div>
+
+    <div class="card">
+      <h3>MQTT Bağlantı Ayarları (EMQX WSS)</h3>
+      <label>Broker Host</label>
+      <input id="mqttHost" type="text" value="ca168f06.aka.eu-central-1.emqxsl.com" />
+      <div class="row">
+        <div>
+          <label>Port (Web WSS: 8084)</label>
+          <input id="mqttPort" type="number" value="8084" />
+        </div>
+        <div>
+          <label>Operasyon Kodu</label>
+          <input id="mqttOpsId" type="text" value="genel" maxlength="64" placeholder="genel" />
+        </div>
+      </div>
+      <label>Kullanıcı Adı</label>
+      <input id="mqttUser" type="text" maxlength="64" placeholder="EMQX kullanıcı adı" />
+      <label>Parola (kaydedilmez)</label>
+      <input id="mqttPass" type="password" placeholder="Parola" />
+      <label>Client ID (opsiyonel — boşsa otomatik)</label>
+      <input id="mqttClientId" type="text" placeholder="Otomatik: sarweb-..." />
+
+      <details style="margin-top:8px;">
+        <summary style="cursor:pointer;font-size:11px;color:var(--muted);">Tarayıcı WebSocket, Şema Uyumu & Teşhis</summary>
+        <label>WebSocket Path (sadece tarayıcı için; değiştirmeyin)</label>
+        <input id="mqttPath" type="text" value="/mqtt" />
+        <label>Shape <code>pts</code> Koordinat Formatı (Android uyumu)</label>
+        <select id="mqttPtsFormat" disabled>
+          <option value="arr" selected>[[41.01,28.84], ...] (APK v1 sabit şema)</option>
+        </select>
+        <div class="hint">APK yalnızca <code>[[lat,lon], ...]</code> dizisini kabul eder. Zorunlu <code>color</code> alanı APK'nın varsayılan değeri (<code>-2349530</code>) olarak sabit gönderilir; yerel renk seçiminiz paylaşılmaz.</div>
+        <label class="chk-row">
+          <input id="mqttListenAllOps" type="checkbox" />
+          <span>Tüm operasyon kodlarını dinle (<code>ops/+</code> — uyuşmazlık teşhisi için)</span>
+        </label>
+      </details>
+
+      <div class="btn-grid" style="margin-top:10px;">
+        <button id="btnMqttConnect" class="primary">Bağlan</button>
+        <button id="btnMqttDisconnect" class="danger">Bağlantıyı Kes</button>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat"><b id="statTx">0</b>TX Paket</div>
+        <div class="stat"><b id="statRx">0</b>RX Paket</div>
+        <div class="stat"><b id="statDup">0</b>Yankı/Dedup</div>
+      </div>
+      <div class="hint" id="mqttTopicPreview"></div>
+    </div>
+  </div>
+
+  <!-- TAB: 4-FSK -->
+  <div class="pane" id="tab-fsk">
+    <div class="card">
+      <h3>Akustik 4-FSK Modem (Hoparlör / Mikrofon)</h3>
+      <div class="row">
+        <div>
+          <label>Sembol (ms)</label>
+          <input id="fskSymMs" type="number" value="12" min="8" max="40" />
+        </div>
+        <div>
+          <label>Preamble (ms)</label>
+          <input id="fskPreambleMs" type="number" value="400" min="120" max="1500" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Sync Word (16-bit Hex)</label>
+          <input id="fskSync" type="text" value="D391" />
+        </div>
+        <div>
+          <label>FEC Modu</label>
+          <select id="fskFec">
+            <option value="rep2">2x Tekrar (1/2 Oran)</option>
+            <option value="none">Yok (Hızlı / Ham)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>TX Ses Seviyesi</label>
+          <input id="fskVolume" type="range" min="0.1" max="1" step="0.05" value="0.7" />
+        </div>
+        <div>
+          <label>RX Eşik Gücü</label>
+          <input id="fskMinPwr" type="number" value="0.05" step="0.01" min="0.001" />
+        </div>
+      </div>
+      <div class="row">
+        <div><label>f0 (00)</label><input id="fskF0" type="number" value="950" /></div>
+        <div><label>f1 (01)</label><input id="fskF1" type="number" value="1300" /></div>
+        <div><label>f2 (10)</label><input id="fskF2" type="number" value="1650" /></div>
+        <div><label>f3 (11)</label><input id="fskF3" type="number" value="2000" /></div>
+      </div>
+      <div class="btn-grid">
+        <button id="btnRxStart" class="success">Mikrofon RX Başlat</button>
+        <button id="btnRxStop" class="danger">Mikrofon RX Durdur</button>
+      </div>
+      <div class="meter-wrap">
+        <div class="meter" id="m0"><div class="meter-bar" id="mb0"></div><span>950</span></div>
+        <div class="meter" id="m1"><div class="meter-bar" id="mb1"></div><span>1300</span></div>
+        <div class="meter" id="m2"><div class="meter-bar" id="mb2"></div><span>1650</span></div>
+        <div class="meter" id="m3"><div class="meter-bar" id="mb3"></div><span>2000</span></div>
+      </div>
+      <div id="fskStatus" class="hint">RX kapalı. TX için konum/nesne veya metin gönderin.</div>
+    </div>
+
+    <div class="card">
+      <h3>4-FSK Metin Testi</h3>
+      <input id="fskText" type="text" placeholder="Kısa test mesajı (UTF-8)" maxlength="120" />
+      <div class="btn-grid">
+        <button id="btnSendFskText" class="primary">Metni Hoparlörden Gönder</button>
+        <button id="btnLoopbackTest">Kendi İçinde Test (Decode)</button>
+      </div>
+      <div class="hint">
+        Not: Bu modem mevcut Android 4-FSK modemiyle çalışan yapıdadır; bu güncellemede değiştirilmedi.
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: LOGS -->
+  <div class="pane" id="tab-logs">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
+      <label class="chk-row" style="margin:0;">
+        <input id="chkRawMqtt" type="checkbox" checked />
+        <span>Ham MQTT JSON Göster</span>
+      </label>
+      <button id="btnClearLog" class="sm">Temizle</button>
+    </div>
+    <div id="logBox" class="log"></div>
+  </div>
+</div>
+
+<div id="sidebarResizer" title="Genişliği ayarlamak için sürükleyin (çift tık: sıfırla)"></div>
+
+<div id="mapWrap">
+  <div id="map"></div>
+  <button id="btnLayers">Katmanlar: Satellite imagery</button>
+  <div id="modeBanner"></div>
+
+  <!-- RIGHT-TOP: SECTORS PANEL -->
+  <div id="sectorsPanel">
+    <div class="sp-head">
+      <span>Sektörler (<span id="sectorCount">0</span>)</span>
+      <div class="sp-head-btns">
+        <button id="btnExportSectorsTop" class="sm" title="Tüm sektörleri .kml indir">KML</button>
+        <button id="btnToggleSectors" class="sm" title="Daralt / Genişlet">▾</button>
+      </div>
+    </div>
+    <div class="sp-body" id="sectorsListWrap">
+      <div id="sectorsList" class="hint" style="margin:0;">Henüz sektör yok.</div>
+    </div>
+  </div>
+
+  <div id="layersModal">
+    <div class="lm-head">
+      <span>Harita Altlıkları (Base Map)</span>
+      <button id="btnCloseLayers" class="sm">✕</button>
+    </div>
+    <div class="lm-body">
+      <div class="layer-grid" id="layerGrid"></div>
+      <div class="hgm-box">
+        <label style="margin-top:0;">Atlas (HGM) Tile URL — <code>BaseMapConfig.kt</code> adresini girin</label>
+        <div class="row">
+          <input id="hgmUrl" type="text" placeholder="https://.../{z}/{x}/{y}.png (veya {z}/{y}/{x})" style="flex:3;" />
+          <button id="btnSaveHgm" class="primary" style="flex:1;">Kaydet</button>
+        </div>
+        <div class="hint" id="hgmHint">
+          Not: HGM sunucuları tarayıcıda CORS veya Referer kısıtı uygulayabilir. URL tanımlı değilse veya hata verirse diğer altlıkları kullanabilirsiniz.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MINI OBJECT CREATE / EDIT DIALOG -->
+<div id="objDialogBackdrop">
+  <div id="objDialog">
+    <div class="od-head">
+      <span id="objDialogTitle">Yeni Nesne</span>
+      <button id="btnObjDialogClose" class="sm">✕</button>
+    </div>
+    <div class="od-body">
+      <label style="margin-top:0;">Ad</label>
+      <input id="odName" type="text" maxlength="120" placeholder="Örn: Sektör A1, Kamp" />
+      <label>Açıklama</label>
+      <textarea id="odDesc" maxlength="400" placeholder="Kısa açıklama / not (opsiyonel)"></textarea>
+      <label>Renk (sadece bu haritada — MQTT ile paylaşılmaz)</label>
+      <input id="odColor" type="color" value="#ef4444" style="height:32px;padding:2px;" />
+      <div class="btn-grid" style="margin-top:12px;">
+        <button id="btnObjDialogSave" class="primary">Kaydet &amp; MQTT Gönder</button>
+        <button id="btnObjDialogCancel">İptal</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const TRACK_PALETTE = ['#38bdf8', '#fb923c', '#f472b6', '#2dd4bf', '#facc15', '#a78bfa', '#4ade80'];
+  const APK_DEFAULT_COLOR_ARGB = 0xFFDC2626 | 0; // -2349530 (0xFFDC2626.toInt())
+  const APK_MAX_PAYLOAD_BYTES = 32768;
+  const APK_MAX_SHAPE_POINTS = 200;
+
+  // ---------------- STATE ----------------
+  const state = {
+    mode: 'view',
+    myPos: null,
+    myTrack: [],
+    myTrackLine: null,
+    mqttClient: null,
+    activeSubTopic: null,
+    objects: new Map(),
+    users: new Map(),
+    gpxTracks: new Map(),
+    dedup: new Map(),
+    stats: { tx: 0, rx: 0, dup: 0 },
+    draftSectorPts: [],
+    draftBearingStart: null,
+    pendingDialog: null, // { isEdit, obj }
+    currentLayerId: 'esri_sat',
+    activeBaseLayer: null,
+    tileErrThrottle: new Map(),
+    layers: {
+      tracks: L.layerGroup(),
+      users: L.layerGroup(),
+      objects: L.layerGroup(),
+      draft: L.layerGroup(),
+      me: L.layerGroup()
+    },
+    myPosMarker: null,
+    audioCtx: null,
+    micStream: null,
+    micSource: null,
+    scriptNode: null,
+    isTransmitting: false,
+    txCooldownUntil: 0,
+    rxRunning: false,
+    rxBuf: new Float32Array(65536),
+    rxHead: 0,
+    rxTail: 0,
+    hopCount: 0,
+    phaseBuf: [[], [], [], []],
+    rxState: 'IDLE',
+    frameFrac: 0,
+    frameSyms: [],
+    expectedSyms: 0
+  };
+
+  // ---------------- DOM HELPERS ----------------
+  const $ = id => document.getElementById(id);
+  function esc(str) {
+    return String(str ?? '').replace(/[&<>"']/g, s => ({
+      '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    }[s]));
+  }
+  function escXml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, s => ({
+      '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;'
+    }[s]));
+  }
+  function sanitizeFilename(name) {
+    return String(name || 'export').trim().replace(/[^\w\dğüşıöçĞÜŞİÖÇ-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'export';
+  }
+  function dateStamp() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+  }
+  function downloadFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function log(msg, level = 'INFO') {
+    const t = new Date().toLocaleTimeString('tr-TR');
+    const el = $('logBox');
+    el.textContent = `[${t}] [${level}] ${msg}\n` + el.textContent.slice(0, 24000);
+  }
+  function toast(msg, ms = 3800) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.style.display = 'none'; }, ms);
+  }
+  function updateStats() {
+    $('statTx').textContent = state.stats.tx;
+    $('statRx').textContent = state.stats.rx;
+    $('statDup').textContent = state.stats.dup;
+  }
+  function randomHex(byteLen = 5) {
+    const arr = new Uint8Array(byteLen);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(arr);
+    else for (let i = 0; i < byteLen; i++) arr[i] = Math.floor(Math.random() * 256);
+    return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+  }
+  function makeObjectId(tag) {
+    const u = ($('mqttUser').value.trim() || $('senderName').value.trim() || 'web').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || 'web';
+    return `${u}_${tag}_${randomHex(5)}`;
+  }
+  function markSent(id, ts) {
+    if (!id) return;
+    state.dedup.set(id, Number(ts) || Date.now());
+    if (state.dedup.size > 2000) state.dedup.delete(state.dedup.keys().next().value);
+  }
+  function isDuplicate(id, ts) {
+    if (!id) return false;
+    const t = Number(ts) || 0;
+    const prev = state.dedup.get(id);
+    if (prev !== undefined && prev >= t) return true;
+    state.dedup.set(id, t);
+    if (state.dedup.size > 2000) state.dedup.delete(state.dedup.keys().next().value);
+    return false;
+  }
+  function pickUserColor(sender, src) {
+    if (src === 'FSK') return '#a855f7';
+    let h = 0;
+    for (let i = 0; i < sender.length; i++) h = ((h << 5) - h + sender.charCodeAt(i)) | 0;
+    return TRACK_PALETTE[Math.abs(h) % TRACK_PALETTE.length];
+  }
+
+  if (location.protocol === 'file:') {
+    $('fileWarn').style.display = 'block';
+  }
+
+  // ---------------- PERSIST NON-SENSITIVE SETTINGS ----------------
+  const persistFields = ['mqttHost','mqttPort','mqttPath','mqttOpsId','senderName','mqttUser','fskSymMs','fskPreambleMs','fskSync','fskFec','fskF0','fskF1','fskF2','fskF3','hgmUrl'];
+  persistFields.forEach(id => {
+    const saved = localStorage.getItem('sarmap_' + id);
+    if (saved !== null && saved !== '') $(id).value = saved;
+    $(id).addEventListener('change', () => {
+      localStorage.setItem('sarmap_' + id, $(id).value);
+      updateTopicPreview();
+      updateMeterLabels();
+    });
+  });
+
+  $('senderName').addEventListener('input', () => {
+    const name = $('senderName').value.trim() || 'Web-1';
+    localStorage.setItem('sarmap_senderName', name);
+    if (state.myPosMarker) {
+      state.myPosMarker.setTooltipContent('Ben (' + esc(name) + ')');
+    }
+  });
+
+  const savedAllOps = localStorage.getItem('sarmap_mqttListenAllOps');
+  if (savedAllOps === '1') $('mqttListenAllOps').checked = true;
+  $('mqttListenAllOps').addEventListener('change', () => {
+    localStorage.setItem('sarmap_mqttListenAllOps', $('mqttListenAllOps').checked ? '1' : '0');
+    updateTopicPreview();
+    if (state.mqttClient && state.mqttClient.connected) {
+      const nextSub = getSubTopic();
+      const prevSub = state.activeSubTopic;
+      if (prevSub && prevSub !== nextSub) state.mqttClient.unsubscribe(prevSub);
+      state.mqttClient.subscribe(nextSub, { qos: 1 }, err => {
+        if (err) log('Abonelik güncelleme hatası: ' + err.message, 'ERR');
+        else {
+          state.activeSubTopic = nextSub;
+          log('Yeni abonelik: ' + nextSub);
+          toast('Abonelik: ' + nextSub);
+        }
+      });
+    }
+  });
+
+  function getOpsId() { return $('mqttOpsId').value.trim() || 'genel'; }
+  function getSubTopic() {
+    return $('mqttListenAllOps').checked
+      ? 'sektor/v1/ops/+/u/+/' + '#'
+      : `sektor/v1/ops/${getOpsId()}/u/+/#`;
+  }
+  function updateTopicPreview() {
+    const ops = getOpsId();
+    const usr = $('mqttUser').value.trim() || '<username>';
+    $('mqttTopicPreview').innerHTML =
+      `Yayın kökü: <code>sektor/v1/ops/${esc(ops)}/u/${esc(usr)}/</code><br>` +
+      `Dinlenen: <code>${esc(getSubTopic())}</code>`;
+  }
+  function updateMeterLabels() {
+    ['fskF0','fskF1','fskF2','fskF3'].forEach((id, i) => {
+      $('m' + i).querySelector('span').textContent = $(id).value;
+    });
+  }
+  updateTopicPreview();
+  updateMeterLabels();
+
+  // ---------------- TABS ----------------
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      $('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+  $('btnClearLog').addEventListener('click', () => { $('logBox').textContent = ''; });
+
+  // ---------------- MAP & 14 BASE LAYERS ----------------
+  const RefTileLayer = L.TileLayer.extend({
+    createTile(coords, done) {
+      const tile = L.TileLayer.prototype.createTile.call(this, coords, done);
+      if (this.options.referrerPolicy) tile.referrerPolicy = this.options.referrerPolicy;
+      return tile;
+    }
+  });
+
+  function makeTile(url, opts = {}) {
+    const layer = new RefTileLayer(url, Object.assign({
+      maxZoom: 19,
+      zIndex: 1,
+      referrerPolicy: 'strict-origin-when-cross-origin'
+    }, opts));
+    layer.on('tileerror', () => {
+      const key = opts._label || url;
+      const now = Date.now();
+      const last = state.tileErrThrottle.get(key) || 0;
+      if (now - last < 12000) return;
+      state.tileErrThrottle.set(key, now);
+      const isOsm = /openstreetmap\.(org|fr)|opentopomap\.org/.test(url);
+      if (isOsm && location.protocol === 'file:') {
+        log(`Harita 403/hata [${key}]: file:// üzerinde OSM Referer başlığı olmadığı için reddedilir. http://localhost:8080/ kullanın.`, 'ERR');
+        toast(`${key}: file:// üzerinden 403/erişim hatası. python -m http.server 8080 ile açın.`, 5500);
+      } else {
+        log(`Harita karo hatası [${key}]: ${url}`, 'WARN');
+        toast(`${key} yüklenemedi (erişim/CORS veya zoom sınırı).`);
+      }
+    });
+    return layer;
+  }
+
+  const BASE_LAYERS = [
+    {
+      id: 'hgm_atlas', name: 'Atlas (HGM)', bg: 'linear-gradient(135deg,#e2e8f0 40%,#60a5fa 41%,#dbeafe 65%,#cbd5e1 100%)', tag: 'TR',
+      build() {
+        const u = $('hgmUrl').value.trim();
+        if (!u) return null;
+        return makeTile(u, { maxNativeZoom: 18, attribution: '© HGM Atlas', _label: 'Atlas (HGM)' });
+      }
+    },
+    {
+      id: 'esri_street', name: 'Street map', bg: 'linear-gradient(135deg,#f5efe1 55%,#93c5fd 56%,#f3e7c9 100%)', tag: 'Esri',
+      build: () => makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, attribution: 'Tiles © Esri', _label: 'Street map' })
+    },
+    {
+      id: 'esri_sat', name: 'Satellite imagery', bg: 'linear-gradient(135deg,#1d4e68 32%,#5c4b32 33%,#7b6343 70%,#364935 100%)', tag: 'Esri',
+      build: () => makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, attribution: 'Tiles © Esri', _label: 'Satellite imagery' })
+    },
+    {
+      id: 'esri_topo', name: 'Topography', bg: 'linear-gradient(135deg,#e9ede4 50%,#cbd5e1 51%,#f3f4f6 100%)', tag: 'Esri',
+      build: () => makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, attribution: 'Tiles © Esri', _label: 'Topography' })
+    },
+    {
+      id: 'osm_std', name: 'OpenStreetMap', bg: 'linear-gradient(135deg,#f2efe9 48%,#aad3df 49%,#d9e5ce 100%)', tag: 'OSM',
+      build: () => makeTile('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, attribution: '© OpenStreetMap', _label: 'OpenStreetMap' })
+    },
+    {
+      id: 'osm_hot', name: 'OSM Humanitarian', bg: 'linear-gradient(135deg,#edeae2 48%,#a7c7d9 49%,#d2d8c7 100%)', tag: 'HOT',
+      build: () => makeTile('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 19, attribution: '© OSM / HOT', _label: 'OSM Humanitarian' })
+    },
+    {
+      id: 'otm', name: 'OpenTopoMap', bg: 'linear-gradient(135deg,#c98f5b 30%,#e6d29e 55%,#9dc08b 85%,#7aa7c7 100%)', tag: 'OTM',
+      build: () => makeTile('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 17, attribution: '© OpenTopoMap', _label: 'OpenTopoMap' })
+    },
+    {
+      id: 'esri_relief', name: 'Shaded relief', bg: 'linear-gradient(135deg,#93b4d4 28%,#d8cbc9 29%,#bda9a4 100%)', tag: 'z13',
+      build: () => makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 13, attribution: 'Tiles © Esri', _label: 'Shaded relief' })
+    },
+    {
+      id: 'esri_terrain', name: 'Terrain', bg: 'linear-gradient(135deg,#a9d8d3 26%,#f3f4f6 27%,#e2e8f0 100%)', tag: 'z13',
+      build: () => makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 13, attribution: 'Tiles © Esri', _label: 'Terrain' })
+    },
+    {
+      id: 'esri_ocean', name: 'Ocean (bathymetry)', bg: 'linear-gradient(135deg,#5b8ec1 30%,#a9c9e4 52%,#f1f5f0 53%)', tag: 'z13',
+      build: () => L.layerGroup([
+        makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 13, zIndex: 1, attribution: 'Tiles © Esri', _label: 'Ocean' }),
+        makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 13, zIndex: 2, _label: 'Ocean Ref' })
+      ])
+    },
+    {
+      id: 'esri_light', name: 'Light gray', bg: 'linear-gradient(135deg,#cbd5e1 28%,#e5e7eb 29%,#f3f4f6 100%)', tag: 'z16',
+      build: () => L.layerGroup([
+        makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, zIndex: 1, attribution: 'Tiles © Esri', _label: 'Light gray' }),
+        makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, zIndex: 2, _label: 'Light Ref' })
+      ])
+    },
+    {
+      id: 'esri_dark', name: 'Dark gray', bg: 'linear-gradient(135deg,#1f2937 28%,#374151 29%,#2d3748 100%)', tag: 'z16',
+      build: () => L.layerGroup([
+        makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, zIndex: 1, attribution: 'Tiles © Esri', _label: 'Dark gray' }),
+        makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, zIndex: 2, _label: 'Dark Ref' })
+      ])
+    },
+    {
+      id: 'esri_physical', name: 'Physical', bg: 'linear-gradient(135deg,#5aa0d6 26%,#9ac098 27%,#d8ca96 68%,#bfaa80 100%)', tag: 'z8',
+      build: () => makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 8, attribution: 'Tiles © Esri', _label: 'Physical' })
+    },
+    {
+      id: 'esri_hillshade', name: 'Hillshade', bg: 'linear-gradient(135deg,#f8fafc 30%,#cbd5e1 65%,#94a3b8 100%)', tag: 'z16',
+      build: () => makeTile('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, attribution: 'Tiles © Esri', _label: 'Hillshade' })
+    }
+  ];
+
+  const map = L.map('map', { center: [41.0082, 28.9784], zoom: 12 });
+  Object.values(state.layers).forEach(g => g.addTo(map));
+
+  ['btnLayers', 'sectorsPanel', 'layersModal'].forEach(id => {
+    const el = $(id);
+    L.DomEvent.disableClickPropagation(el);
+    L.DomEvent.disableScrollPropagation(el);
+  });
+
+  // ---------------- SIDEBAR RESIZER ----------------
+  const sidebarEl = $('sidebar');
+  const resizerEl = $('sidebarResizer');
+  function clampSidebarWidth(w) {
+    const maxW = Math.max(260, Math.min(720, window.innerWidth - 260));
+    return Math.max(260, Math.min(maxW, Math.round(w)));
+  }
+  const savedSideW = Number(localStorage.getItem('sarmap_sidebarWidth'));
+  if (Number.isFinite(savedSideW) && savedSideW >= 260) {
+    sidebarEl.style.width = clampSidebarWidth(savedSideW) + 'px';
+    setTimeout(() => map.invalidateSize(), 50);
+  }
+  let dragStartX = 0, dragStartW = 0, resizeRaf = null;
+  function scheduleInvalidate() {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => { resizeRaf = null; map.invalidateSize(false); });
+  }
+  resizerEl.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    resizerEl.setPointerCapture(e.pointerId);
+    resizerEl.classList.add('dragging');
+    dragStartX = e.clientX;
+    dragStartW = sidebarEl.getBoundingClientRect().width;
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'col-resize';
+  });
+  resizerEl.addEventListener('pointermove', e => {
+    if (!resizerEl.hasPointerCapture(e.pointerId)) return;
+    const nw = clampSidebarWidth(dragStartW + (e.clientX - dragStartX));
+    sidebarEl.style.width = nw + 'px';
+    scheduleInvalidate();
+  });
+  function stopResize(e) {
+    if (!resizerEl.classList.contains('dragging')) return;
+    if (e && resizerEl.hasPointerCapture && resizerEl.hasPointerCapture(e.pointerId)) {
+      resizerEl.releasePointerCapture(e.pointerId);
+    }
+    resizerEl.classList.remove('dragging');
+    document.body.style.userSelect = '';
+    document.body.style.cursor = '';
+    localStorage.setItem('sarmap_sidebarWidth', Math.round(sidebarEl.getBoundingClientRect().width));
+    map.invalidateSize(false);
+  }
+  resizerEl.addEventListener('pointerup', stopResize);
+  resizerEl.addEventListener('pointercancel', stopResize);
+  resizerEl.addEventListener('dblclick', () => {
+    const nw = clampSidebarWidth(380);
+    sidebarEl.style.width = nw + 'px';
+    localStorage.setItem('sarmap_sidebarWidth', nw);
+    map.invalidateSize(false);
+  });
+  window.addEventListener('resize', () => {
+    const cw = sidebarEl.getBoundingClientRect().width;
+    const clamped = clampSidebarWidth(cw);
+    if (cw !== clamped) sidebarEl.style.width = clamped + 'px';
+    scheduleInvalidate();
+  });
+
+  $('chkShowTracks').addEventListener('change', () => {
+    if ($('chkShowTracks').checked) state.layers.tracks.addTo(map);
+    else map.removeLayer(state.layers.tracks);
+  });
+
+  $('btnToggleSectors').addEventListener('click', () => {
+    const collapsed = $('sectorsPanel').classList.toggle('collapsed');
+    $('btnToggleSectors').textContent = collapsed ? '▸' : '▾';
+  });
+
+  function setBaseLayer(id) {
+    const def = BASE_LAYERS.find(x => x.id === id);
+    if (!def) return;
+    const layer = def.build();
+    if (!layer) {
+      toast('Önce aşağıdaki kutuya geçerli Atlas (HGM) Tile URL yapıştırıp Kaydet basın.', 4500);
+      return;
+    }
+    if (state.activeBaseLayer) map.removeLayer(state.activeBaseLayer);
+    layer.addTo(map);
+    state.activeBaseLayer = layer;
+    state.currentLayerId = id;
+    localStorage.setItem('sarmap_baseLayer', id);
+    $('btnLayers').textContent = `Katmanlar: ${def.name}`;
+    document.querySelectorAll('.layer-card').forEach(c => {
+      c.classList.toggle('active', c.dataset.layer === id);
+    });
+    log(`Harita altlığı değiştirildi: ${def.name}`);
+  }
+
+  const lg = $('layerGrid');
+  BASE_LAYERS.forEach(def => {
+    const card = document.createElement('div');
+    card.className = 'layer-card';
+    card.dataset.layer = def.id;
+    card.innerHTML = `<div class="swatch" style="background:${def.bg};">${def.tag}</div><div class="layer-name">${esc(def.name)}</div>`;
+    card.addEventListener('click', () => setBaseLayer(def.id));
+    lg.appendChild(card);
+  });
+
+  $('btnLayers').addEventListener('click', () => $('layersModal').classList.toggle('open'));
+  $('btnCloseLayers').addEventListener('click', () => $('layersModal').classList.remove('open'));
+  $('btnSaveHgm').addEventListener('click', () => {
+    const u = $('hgmUrl').value.trim();
+    localStorage.setItem('sarmap_hgmUrl', u);
+    if (u) { setBaseLayer('hgm_atlas'); toast('Atlas (HGM) URL kaydedildi.'); }
+    else toast('HGM URL temizlendi.');
+  });
+
+  const savedLayer = localStorage.getItem('sarmap_baseLayer');
+  const initialLayer = (savedLayer && (savedLayer !== 'hgm_atlas' || $('hgmUrl').value.trim())) ? savedLayer : 'esri_sat';
+  setBaseLayer(initialLayer);
+
+  // ---------------- GEOMETRY & COLOR HELPERS ----------------
+  const R_EARTH = 6371000;
+  const toRad = d => d * Math.PI / 180;
+  const toDeg = r => r * 180 / Math.PI;
+  function calcDistance(lat1, lon1, lat2, lon2) {
+    return L.latLng(lat1, lon1).distanceTo(L.latLng(lat2, lon2));
+  }
+  function calcBearing(lat1, lon1, lat2, lon2) {
+    const p1 = toRad(lat1), p2 = toRad(lat2), dl = toRad(lon2 - lon1);
+    const y = Math.sin(dl) * Math.cos(p2);
+    const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+  function calcDestination(lat, lon, bearingDeg, distM) {
+    const p1 = toRad(lat), l1 = toRad(lon), br = toRad(bearingDeg), d = distM / R_EARTH;
+    const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(br));
+    const l2 = l1 + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+    return [toDeg(p2), toDeg(l2)];
+  }
+  function calcPolygonAreaM2(pts) {
+    if (pts.length < 3) return 0;
+    const refLat = toRad(pts[0][0]);
+    const xy = pts.map(([lat, lon]) => [
+      toRad(lon - pts[0][1]) * Math.cos(refLat) * R_EARTH,
+      toRad(lat - pts[0][0]) * R_EARTH
+    ]);
+    let sum = 0;
+    for (let i = 0; i < xy.length; i++) {
+      const [x1, y1] = xy[i], [x2, y2] = xy[(i + 1) % xy.length];
+      sum += x1 * y2 - x2 * y1;
+    }
+    return Math.abs(sum) / 2;
+  }
+  function fmtArea(m2) {
+    if (m2 >= 1e6) return (m2 / 1e6).toFixed(2) + ' km²';
+    if (m2 >= 1e4) return (m2 / 1e4).toFixed(2) + ' ha';
+    return Math.round(m2) + ' m²';
+  }
+  function fmtDist(m) {
+    return m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.round(m) + ' m';
+  }
+  function parseColor(val, fallback = '#ef4444') {
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+      if (/^#[0-9a-fA-F]{8}$/.test(s)) return '#' + s.slice(3).toLowerCase();
+      if (/^-?\d+$/.test(s)) val = Number(s);
+    }
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return '#' + ((val | 0) & 0xFFFFFF).toString(16).padStart(6, '0');
+    }
+    return fallback;
+  }
+  function hexToKmlColor(hex, alphaHex = 'ff') {
+    const h = parseColor(hex).slice(1);
+    return `${alphaHex}${h.slice(4,6)}${h.slice(2,4)}${h.slice(0,2)}`.toLowerCase();
+  }
+  function kmlColorToHex(kmlColor, fallback = '#ef4444') {
+    if (!kmlColor) return fallback;
+    const c = String(kmlColor).trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{8}$/.test(c)) return '#' + c.slice(6,8) + c.slice(4,6) + c.slice(2,4);
+    if (/^[0-9a-fA-F]{6}$/.test(c)) return '#' + c.slice(4,6) + c.slice(2,4) + c.slice(0,2);
+    return fallback;
+  }
+  function hexToRgbBytes(hex) {
+    const c = parseColor(hex).slice(1);
+    return [parseInt(c.slice(0,2),16), parseInt(c.slice(2,4),16), parseInt(c.slice(4,6),16)];
+  }
+  function rgbBytesToHex(r, g, b) {
+    return '#' + [r,g,b].map(v => v.toString(16).padStart(2,'0')).join('');
+  }
+
+  // ---------------- MINI CREATE / EDIT DIALOG ----------------
+  function openObjDialog(kindLabel, obj, isEdit) {
+    state.pendingDialog = { obj, isEdit };
+    $('objDialogTitle').textContent = isEdit ? `${kindLabel} Düzenle` : `Yeni ${kindLabel}`;
+    $('odName').value = obj.title || '';
+    $('odDesc').value = obj.note || '';
+    $('odColor').value = parseColor(obj.color, obj.kind === 'POI' ? '#3b82f6' : obj.kind === 'BEARING_ARROW' ? '#f59e0b' : '#ef4444');
+    $('btnObjDialogSave').textContent = isEdit ? 'Güncelle & MQTT Gönder' : 'Kaydet & MQTT Gönder';
+    $('objDialogBackdrop').classList.add('open');
+    setTimeout(() => { $('odName').focus(); $('odName').select(); }, 30);
+  }
+  function closeObjDialog() {
+    $('objDialogBackdrop').classList.remove('open');
+    state.pendingDialog = null;
+  }
+  $('btnObjDialogClose').addEventListener('click', closeObjDialog);
+  $('btnObjDialogCancel').addEventListener('click', closeObjDialog);
+  $('objDialogBackdrop').addEventListener('click', e => {
+    if (e.target === $('objDialogBackdrop')) closeObjDialog();
+  });
+  $('odName').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); $('btnObjDialogSave').click(); }
+    else if (e.key === 'Escape') closeObjDialog();
+  });
+  $('btnObjDialogSave').addEventListener('click', () => {
+    if (!state.pendingDialog) return;
+    const { obj, isEdit } = state.pendingDialog;
+    const fallbackName = obj.kind === 'POI' ? 'POI' : obj.kind === 'POLYGON' ? 'Sektör' : obj.kind === 'BEARING_ARROW' ? `Kerteriz ${Math.round(obj.bearing || 0)}°` : 'Çizgi';
+    obj.title = $('odName').value.trim() || fallbackName;
+    obj.note = $('odDesc').value.trim();
+    obj.color = parseColor($('odColor').value, '#ef4444');
+    obj.ts = Math.max(Date.now(), (Number(obj.ts) || 0) + 1);
+    closeObjDialog();
+    upsertObject(obj, true);
+    publishObjectMqtt(obj, true);
+    log(`${isEdit ? 'Güncellendi' : 'Oluşturuldu'}: ${obj.title} (${obj.kind})`);
+  });
+
+  // ---------------- DRAW MODE ----------------
+  function setMode(m) {
+    state.mode = m;
+    state.draftSectorPts = [];
+    state.draftBearingStart = null;
+    state.layers.draft.clearLayers();
+    $('sectorActions').style.display = m === 'sector' ? 'block' : 'none';
+    $('bearingActions').style.display = m === 'bearing' ? 'block' : 'none';
+    const mapBtn = { view:'btnModeView', poi:'btnModePoi', sector:'btnModeSector', bearing:'btnModeBearing', mypos:'btnModeMyPos' };
+    Object.values(mapBtn).forEach(id => $(id).classList.remove('active-mode'));
+    if (mapBtn[m]) $(mapBtn[m]).classList.add('active-mode');
+    const banners = {
+      poi: 'Haritada POI noktasını seçin',
+      sector: 'Sektör köşelerini tıklayın, bitince "Sektörü Bitir" basın',
+      bearing: 'Kerteriz başlangıç noktasına tıklayın',
+      mypos: 'Kendi konumunuz için haritada bir nokta seçin'
+    };
+    const b = $('modeBanner');
+    if (banners[m]) { b.textContent = banners[m]; b.style.display = 'block'; }
+    else b.style.display = 'none';
+  }
+  $('btnModeView').addEventListener('click', () => setMode('view'));
+  $('btnModePoi').addEventListener('click', () => setMode('poi'));
+  $('btnModeSector').addEventListener('click', () => setMode('sector'));
+  $('btnModeBearing').addEventListener('click', () => setMode('bearing'));
+  $('btnModeMyPos').addEventListener('click', () => setMode('mypos'));
+  $('btnCancelDraw').addEventListener('click', () => setMode('view'));
+  $('btnCancelBearing').addEventListener('click', () => setMode('view'));
+
+  function appendTrackPoint(track, lat, lon, ts) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+    const t = Number(ts) || Date.now();
+    if (track.length > 0) {
+      const last = track[track.length - 1];
+      if (last.ts === t) return false;
+      if (Math.abs(last.lat - lat) < 1e-6 && Math.abs(last.lon - lon) < 1e-6) return false;
+    }
+    track.push({ lat, lon, ts: t });
+    if (track.length > 1 && t < track[track.length - 2].ts) {
+      track.sort((a, b) => a.ts - b.ts);
+    }
+    return true;
+  }
+
+  function renderMyTrack() {
+    if (state.myTrackLine) { state.layers.tracks.removeLayer(state.myTrackLine); state.myTrackLine = null; }
+    if (state.myTrack.length >= 2) {
+      state.myTrackLine = L.polyline(state.myTrack.map(p => [p.lat, p.lon]), {
+        color: '#22c55e', weight: 2.5, dashArray: '5,4', opacity: 0.85
+      }).addTo(state.layers.tracks);
+    }
+  }
+
+  function setMyPos(lat, lon, centerMap = false) {
+    const ts = Date.now();
+    state.myPos = { lat, lon, ts };
+    appendTrackPoint(state.myTrack, lat, lon, ts);
+    renderMyTrack();
+    $('myPosInfo').textContent = `Konum: ${lat.toFixed(6)}, ${lon.toFixed(6)} (${state.myTrack.length} iz noktası)`;
+    state.layers.me.clearLayers();
+    const callsign = $('senderName').value.trim() || 'Web-1';
+    state.myPosMarker = L.circleMarker([lat, lon], {
+      radius: 8, color: '#ffffff', weight: 2, fillColor: '#22c55e', fillOpacity: 0.95
+    }).bindTooltip('Ben (' + esc(callsign) + ')', { permanent: true, direction: 'top', offset: [0,-8], className: 'user-label' })
+      .addTo(state.layers.me);
+    if (centerMap) map.setView([lat, lon], Math.max(map.getZoom(), 14));
+  }
+
+  $('btnMyGps').addEventListener('click', () => {
+    if (!navigator.geolocation) { toast('Tarayıcı GPS desteklemiyor.'); return; }
+    navigator.geolocation.getCurrentPosition(pos => {
+      setMyPos(pos.coords.latitude, pos.coords.longitude, true);
+      log(`GPS alındı: ${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`);
+    }, err => {
+      toast('GPS hatası: ' + err.message);
+      log('GPS hatası: ' + err.message, 'ERR');
+    }, { enableHighAccuracy: true, timeout: 10000 });
+  });
+
+  $('btnClearMyTrack').addEventListener('click', () => {
+    state.myTrack = state.myPos ? [{ lat: state.myPos.lat, lon: state.myPos.lon, ts: state.myPos.ts }] : [];
+    renderMyTrack();
+    $('myPosInfo').textContent = state.myPos
+      ? `Konum: ${state.myPos.lat.toFixed(6)}, ${state.myPos.lon.toFixed(6)} (${state.myTrack.length} iz noktası)`
+      : 'Konum henüz ayarlanmadı.';
+    toast('Kendi hareket geçmişi temizlendi.');
+  });
+
+  map.on('click', e => {
+    const { lat, lng } = e.latlng;
+    const sender = $('senderName').value.trim() || 'Web-1';
+
+    if (state.mode === 'mypos') { setMyPos(lat, lng, false); setMode('view'); return; }
+    if (state.mode === 'poi') {
+      const obj = {
+        id: makeObjectId('poi'), kind: 'POI', sender, ts: Date.now(),
+        lat, lon: lng, title: 'POI', note: '', iconName: 'pin', color: '#3b82f6', src: 'LOCAL'
+      };
+      setMode('view');
+      openObjDialog('POI', obj, false);
+      return;
+    }
+    if (state.mode === 'sector') {
+      state.draftSectorPts.push([lat, lng]);
+      state.layers.draft.clearLayers();
+      state.draftSectorPts.forEach(p => L.circleMarker(p, { radius: 4, color: '#ef4444', fillColor: '#fff', fillOpacity: 1 }).addTo(state.layers.draft));
+      if (state.draftSectorPts.length >= 2) L.polygon(state.draftSectorPts, { color: '#ef4444', dashArray: '6,4', fillOpacity: 0.15 }).addTo(state.layers.draft);
+      $('sectorHint').textContent = `${state.draftSectorPts.length} nokta seçildi.` +
+        (state.draftSectorPts.length >= 3 ? ` Alan: ${fmtArea(calcPolygonAreaM2(state.draftSectorPts))}` : '');
+      return;
+    }
+    if (state.mode === 'bearing') {
+      if (!state.draftBearingStart) {
+        state.draftBearingStart = [lat, lng];
+        L.circleMarker([lat, lng], { radius: 5, color: '#f59e0b', fillColor: '#f59e0b', fillOpacity: 1 }).addTo(state.layers.draft);
+        $('bearingHint').textContent = 'Şimdi hedef noktaya tıklayın.';
+        $('modeBanner').textContent = 'Kerteriz hedef noktasını seçin';
+      } else {
+        const [lat1, lon1] = state.draftBearingStart;
+        const bearing = calcBearing(lat1, lon1, lat, lng);
+        const distance = calcDistance(lat1, lon1, lat, lng);
+        const obj = {
+          id: makeObjectId('shp'), kind: 'BEARING_ARROW', sender, ts: Date.now(),
+          lat: lat1, lon: lon1, bearing, distance, pts: [[lat1, lon1], [lat, lng]],
+          title: `Kerteriz ${bearing.toFixed(0)}°`, note: '', color: '#f59e0b', src: 'LOCAL'
+        };
+        setMode('view');
+        openObjDialog('Kerteriz', obj, false);
+      }
+    }
+  });
+
+  $('btnFinishSector').addEventListener('click', () => {
+    if (state.draftSectorPts.length < 3) { toast('Sektör için en az 3 köşe seçin.'); return; }
+    const sender = $('senderName').value.trim() || 'Web-1';
+    const pts = state.draftSectorPts.slice();
+    const obj = {
+      id: makeObjectId('shp'), kind: 'POLYGON', sender, ts: Date.now(),
+      pts, title: 'Sektör', note: '', color: '#ef4444', src: 'LOCAL'
+    };
+    setMode('view');
+    openObjDialog('Sektör', obj, false);
+  });
+
+  // ---------------- OBJECT & USER RENDERING ----------------
+  function makeArrowhead(lat, lon, bearingDeg, color) {
+    const tip = [lat, lon];
+    const sizeM = Math.max(40, Math.min(350, (19 - map.getZoom()) * 40 + 40));
+    return L.polygon([
+      tip,
+      calcDestination(lat, lon, (bearingDeg + 150) % 360, sizeM),
+      calcDestination(lat, lon, (bearingDeg + 210) % 360, sizeM)
+    ], { color, fillColor: color, fillOpacity: 0.95, weight: 1 });
+  }
+
+  function popupHtml(obj) {
+    let extra = '';
+    if (obj.kind === 'POI') extra = `${obj.lat.toFixed(6)}, ${obj.lon.toFixed(6)}`;
+    else if (obj.kind === 'POLYGON') extra = `${obj.pts.length} köşe · Alan: ${fmtArea(calcPolygonAreaM2(obj.pts))}`;
+    else if (obj.kind === 'POLYLINE') {
+      let d = 0;
+      for (let i = 1; i < obj.pts.length; i++) d += calcDistance(obj.pts[i-1][0], obj.pts[i-1][1], obj.pts[i][0], obj.pts[i][1]);
+      extra = `${obj.pts.length} nokta · Uzunluk: ${fmtDist(d)}`;
+    } else if (obj.kind === 'BEARING_ARROW') extra = `Açı: ${Number(obj.bearing).toFixed(1)}° · Mesafe: ${fmtDist(obj.distance)}`;
+    if (obj.note) extra += `<br><span style="color:#475569;">Açıklama: ${esc(obj.note)}</span>`;
+    return `
+      <div class="sar-popup" style="min-width:200px;font-size:12px;">
+        <b>${esc(obj.title)}</b> <span class="src-badge src-${obj.src}">${obj.src}</span><br>
+        <span style="color:#64748b;">Gönderen: ${esc(obj.sender)}</span><br>
+        <span>${extra}</span>
+        <div style="display:flex;gap:4px;margin-top:7px;flex-wrap:wrap;">
+          <button data-act="edit" data-id="${esc(obj.id)}" style="padding:3px 7px;font-size:11px;background:#334155;color:#fff;border:0;">Düzenle</button>
+          <button data-act="mqtt" data-id="${esc(obj.id)}" style="padding:3px 7px;font-size:11px;background:#1d4ed8;color:#fff;border:0;">MQTT</button>
+          <button data-act="fsk" data-id="${esc(obj.id)}" style="padding:3px 7px;font-size:11px;background:#7e22ce;color:#fff;border:0;">4-FSK</button>
+          <button data-act="del" data-id="${esc(obj.id)}" style="padding:3px 7px;font-size:11px;background:#b91c1c;color:#fff;border:0;">Sil</button>
+        </div>
+      </div>`;
+  }
+
+  function handleObjectAction(act, id) {
+    const obj = state.objects.get(id);
+    if (!obj) return;
+    if (act === 'del') {
+      if (obj.layer) state.layers.objects.removeLayer(obj.layer);
+      state.objects.delete(id);
+      renderLists();
+      log(`Nesne silindi: ${obj.title}`);
+    } else if (act === 'edit') {
+      const label = obj.kind === 'POI' ? 'POI' : obj.kind === 'POLYGON' ? 'Sektör' : obj.kind === 'BEARING_ARROW' ? 'Kerteriz' : 'Çizgi';
+      openObjDialog(label, obj, true);
+    } else if (act === 'mqtt') {
+      publishObjectMqtt(obj, false);
+    } else if (act === 'fsk') {
+      sendObjectFsk(obj);
+    } else if (act === 'zoom') {
+      if (obj.kind === 'POI') map.setView([obj.lat, obj.lon], Math.max(map.getZoom(), 15));
+      else if (obj.pts && obj.pts.length) map.fitBounds(obj.pts, { padding: [40, 40] });
+    }
+  }
+
+  ['objList', 'sectorsList'].forEach(listId => {
+    $(listId).addEventListener('click', e => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      handleObjectAction(btn.dataset.act, btn.dataset.id);
+    });
+  });
+  $('userList').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-uact]');
+    if (!btn) return;
+    const u = state.users.get(btn.dataset.sender);
+    if (!u) return;
+    if (btn.dataset.uact === 'zoom') map.setView([u.lat, u.lon], Math.max(map.getZoom(), 15));
+    else if (btn.dataset.uact === 'gpx') exportUserTrackGpx(u);
+    else if (btn.dataset.uact === 'cleartrack') {
+      u.track = [{ lat: u.lat, lon: u.lon, ts: u.ts }];
+      renderUserTrack(u);
+      renderLists();
+      toast(`${u.sender} iz geçmişi temizlendi.`);
+    }
+  });
+  $('gpxTrackList').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-gact]');
+    if (!btn) return;
+    const t = state.gpxTracks.get(btn.dataset.id);
+    if (!t) return;
+    if (btn.dataset.gact === 'zoom' && t.pts.length) map.fitBounds(t.pts.map(p => [p.lat, p.lon]), { padding: [40, 40] });
+    else if (btn.dataset.gact === 'export') {
+      const xml = buildGpxXml(t.name, [{ name: t.name, pts: t.pts }]);
+      downloadFile(`${sanitizeFilename(t.name)}_${dateStamp()}.gpx`, xml, 'application/gpx+xml;charset=utf-8');
+    } else if (btn.dataset.gact === 'del') {
+      if (t.layer) state.layers.tracks.removeLayer(t.layer);
+      state.gpxTracks.delete(t.id);
+      renderLists();
+    }
+  });
+
+  function bindPopupDelegation(layer) {
+    layer.on('popupopen', ev => {
+      const root = ev.popup.getElement();
+      if (!root) return;
+      root.querySelectorAll('button[data-act]').forEach(btn => {
+        btn.onclick = () => handleObjectAction(btn.dataset.act, btn.dataset.id);
+      });
+    });
+  }
+
+  function upsertObject(obj, forceRedraw = false) {
+    if (state.objects.has(obj.id)) {
+      const prev = state.objects.get(obj.id);
+      if (!forceRedraw && prev.ts >= obj.ts) return;
+      if (prev.layer) state.layers.objects.removeLayer(prev.layer);
+    }
+    const color = parseColor(obj.color);
+    obj.color = color;
+    let layer;
+    if (obj.kind === 'POI') {
+      layer = L.circleMarker([obj.lat, obj.lon], { radius: 7, color: '#fff', weight: 2, fillColor: color, fillOpacity: 0.9 })
+        .bindTooltip(esc(obj.title), { permanent: true, direction: 'right', offset: [8,0], className: 'sector-label' })
+        .bindPopup(popupHtml(obj));
+    } else if (obj.kind === 'POLYGON' && obj.pts?.length >= 3) {
+      layer = L.polygon(obj.pts, { color, weight: 2.5, fillColor: color, fillOpacity: 0.16 })
+        .bindTooltip(esc(obj.title), { permanent: true, direction: 'center', className: 'sector-label' })
+        .bindPopup(popupHtml(obj));
+    } else if (obj.kind === 'POLYLINE' && obj.pts?.length >= 2) {
+      layer = L.polyline(obj.pts, { color, weight: 3 })
+        .bindTooltip(esc(obj.title), { sticky: true, className: 'sector-label' })
+        .bindPopup(popupHtml(obj));
+    } else if (obj.kind === 'BEARING_ARROW') {
+      const p1 = [obj.lat, obj.lon];
+      const p2 = obj.pts?.[1] || calcDestination(obj.lat, obj.lon, obj.bearing || 0, obj.distance || 500);
+      obj.pts = [p1, p2];
+      const line = L.polyline([p1, p2], { color, weight: 3 });
+      const head = makeArrowhead(p2[0], p2[1], obj.bearing, color);
+      layer = L.featureGroup([line, head]).bindPopup(popupHtml(obj));
+      line.bindTooltip(`${esc(obj.title)} (${Number(obj.bearing).toFixed(0)}° / ${fmtDist(obj.distance)})`, { sticky: true, className: 'sector-label' });
+    } else return;
+    bindPopupDelegation(layer);
+    obj.layer = layer;
+    layer.addTo(state.layers.objects);
+    state.objects.set(obj.id, obj);
+    renderLists();
+  }
+
+  function renderUserTrack(u) {
+    if (u.trackLine) { state.layers.tracks.removeLayer(u.trackLine); u.trackLine = null; }
+    if (u.track.length >= 2) {
+      u.trackLine = L.polyline(u.track.map(p => [p.lat, p.lon]), {
+        color: u.color, weight: 2.5, opacity: 0.85
+      }).bindTooltip(`${esc(u.sender)} izi (${u.track.length} nokta)`, { sticky: true, className: 'sector-label' })
+        .addTo(state.layers.tracks);
+    }
+  }
+
+  function upsertUserPos(sender, lat, lon, ts, src) {
+    if (!sender || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const prev = state.users.get(sender);
+    const track = prev ? prev.track : [];
+    const color = prev ? prev.color : pickUserColor(sender, src);
+    const markerFill = src === 'FSK' ? '#a855f7' : color;
+    appendTrackPoint(track, lat, lon, ts);
+    if (prev?.marker) state.layers.users.removeLayer(prev.marker);
+    const marker = L.circleMarker([lat, lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: markerFill, fillOpacity: 0.95 })
+      .bindTooltip(`${esc(sender)} [${src}]`, { permanent: true, direction: 'top', offset: [0,-8], className: 'user-label' })
+      .bindPopup(`<b>${esc(sender)}</b> <span class="src-badge src-${src}">${src}</span><br>${lat.toFixed(6)}, ${lon.toFixed(6)}<br>${new Date(ts).toLocaleTimeString('tr-TR')}<br>İz noktası: ${track.length}`);
+    marker.addTo(state.layers.users);
+    const u = { sender, lat, lon, ts, src, color, marker, track, trackLine: prev?.trackLine || null };
+    renderUserTrack(u);
+    state.users.set(sender, u);
+    renderLists();
+  }
+
+  function renderLists() {
+    const allObjs = [...state.objects.values()];
+    const sectors = allObjs.filter(o => o.kind === 'POLYGON');
+    const nonSectors = allObjs.filter(o => o.kind !== 'POLYGON');
+
+    $('userCount').textContent = state.users.size;
+    $('objCount').textContent = nonSectors.length;
+    $('sectorCount').textContent = sectors.length;
+    $('gpxTrackCount').textContent = state.gpxTracks.size;
+    $('gpxTracksCard').style.display = state.gpxTracks.size > 0 ? 'block' : 'none';
+
+    $('userList').innerHTML = state.users.size === 0 ? 'Henüz kullanıcı konumu yok.' :
+      [...state.users.values()].map(u => `
+        <div class="item">
+          <div class="item-head">
+            <span style="display:flex;align-items:center;gap:6px;">
+              <span style="width:9px;height:9px;border-radius:2px;background:${u.color};display:inline-block;"></span>
+              <b>${esc(u.sender)}</b>
+            </span>
+            <span class="src-badge src-${u.src}">${u.src}</span>
+          </div>
+          <div class="hint">${u.lat.toFixed(5)}, ${u.lon.toFixed(5)} · ${new Date(u.ts).toLocaleTimeString('tr-TR')} · ${u.track.length} nokta</div>
+          <div class="item-actions">
+            <button class="sm" data-uact="zoom" data-sender="${esc(u.sender)}">Git</button>
+            <button class="sm" data-uact="gpx" data-sender="${esc(u.sender)}">.gpx İndir</button>
+            <button class="sm" data-uact="cleartrack" data-sender="${esc(u.sender)}">İz Sil</button>
+          </div>
+        </div>`).join('');
+
+    $('gpxTrackList').innerHTML = [...state.gpxTracks.values()].map(t => `
+      <div class="item">
+        <div class="item-head">
+          <span style="display:flex;align-items:center;gap:6px;">
+            <span style="width:9px;height:9px;border-radius:2px;background:${t.color};display:inline-block;"></span>
+            <b>${esc(t.name)}</b>
+          </span>
+          <span class="src-badge src-IMPORT">GPX</span>
+        </div>
+        <div class="hint">${t.pts.length} nokta</div>
+        <div class="item-actions">
+          <button class="sm" data-gact="zoom" data-id="${esc(t.id)}">Git</button>
+          <button class="sm" data-gact="export" data-id="${esc(t.id)}">.gpx İndir</button>
+          <button class="sm danger" data-gact="del" data-id="${esc(t.id)}">Kaldır</button>
+        </div>
+      </div>`).join('');
+
+    $('objList').innerHTML = nonSectors.length === 0 ? 'Henüz nesne yok. (Sektörler sağ üst panelde listelenir.)' :
+      nonSectors.map(o => `
+        <div class="item">
+          <div class="item-head">
+            <span style="display:flex;align-items:center;gap:6px;min-width:0;">
+              <span style="width:9px;height:9px;flex:0 0 9px;border-radius:2px;background:${o.color};display:inline-block;"></span>
+              <b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.title)}</b>
+            </span>
+            <span class="src-badge src-${o.src}">${o.src}</span>
+          </div>
+          <div class="hint">${o.kind} · ${esc(o.sender)}${o.note ? ' · ' + esc(o.note) : ''}</div>
+          <div class="item-actions">
+            <button class="sm" data-act="zoom" data-id="${esc(o.id)}">Git</button>
+            <button class="sm" data-act="edit" data-id="${esc(o.id)}">Düzenle</button>
+            <button class="sm primary" data-act="mqtt" data-id="${esc(o.id)}">MQTT</button>
+            <button class="sm fsk" data-act="fsk" data-id="${esc(o.id)}">4-FSK</button>
+            <button class="sm danger" data-act="del" data-id="${esc(o.id)}">Sil</button>
+          </div>
+        </div>`).join('');
+
+    $('sectorsList').innerHTML = sectors.length === 0 ? '<div class="hint" style="margin:0;">Henüz sektör yok.</div>' :
+      sectors.map(o => `
+        <div class="item">
+          <div class="item-head">
+            <span style="display:flex;align-items:center;gap:6px;min-width:0;">
+              <span style="width:9px;height:9px;flex:0 0 9px;border-radius:2px;background:${o.color};display:inline-block;"></span>
+              <b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.title)}</b>
+            </span>
+            <span class="src-badge src-${o.src}">${o.src}</span>
+          </div>
+          <div class="hint">${o.pts.length} köşe · ${fmtArea(calcPolygonAreaM2(o.pts))} · ${esc(o.sender)}${o.note ? '<br>' + esc(o.note) : ''}</div>
+          <div class="item-actions">
+            <button class="sm" data-act="zoom" data-id="${esc(o.id)}">Git</button>
+            <button class="sm" data-act="edit" data-id="${esc(o.id)}">Düzenle</button>
+            <button class="sm primary" data-act="mqtt" data-id="${esc(o.id)}">MQTT</button>
+            <button class="sm fsk" data-act="fsk" data-id="${esc(o.id)}">4-FSK</button>
+            <button class="sm danger" data-act="del" data-id="${esc(o.id)}">Sil</button>
+          </div>
+        </div>`).join('');
+  }
+
+  // ---------------- GPX & KML EXPORT / IMPORT ----------------
+  function buildGpxXml(docName, tracks) {
+    const nowIso = new Date().toISOString();
+    let body = `<?xml version="1.0" encoding="UTF-8"?>\n`;
+    body += `<gpx version="1.1" creator="SAR MAP Web" xmlns="http://www.topografix.com/GPX/1/1">\n`;
+    body += `  <metadata><name>${escXml(docName)}</name><time>${nowIso}</time></metadata>\n`;
+    for (const trk of tracks) {
+      if (!trk.pts || trk.pts.length === 0) continue;
+      body += `  <trk>\n    <name>${escXml(trk.name)}</name>\n    <trkseg>\n`;
+      for (const p of trk.pts) {
+        body += `      <trkpt lat="${Number(p.lat).toFixed(7)}" lon="${Number(p.lon).toFixed(7)}">`;
+        if (Number.isFinite(p.ele)) body += `<ele>${Number(p.ele).toFixed(1)}</ele>`;
+        if (p.ts) body += `<time>${new Date(p.ts).toISOString()}</time>`;
+        body += `</trkpt>\n`;
+      }
+      body += `    </trkseg>\n  </trk>\n`;
+    }
+    body += `</gpx>\n`;
+    return body;
+  }
+
+  function exportUserTrackGpx(u) {
+    if (!u.track || u.track.length === 0) { toast('Bu kullanıcı için iz noktası yok.'); return; }
+    const xml = buildGpxXml(`${u.sender} Hareket Geçmişi`, [{ name: u.sender, pts: u.track }]);
+    const fname = `${sanitizeFilename(u.sender)}_iz_${dateStamp()}.gpx`;
+    downloadFile(fname, xml, 'application/gpx+xml;charset=utf-8');
+    log(`GPX dışa aktarıldı: ${fname} (${u.track.length} nokta)`);
+  }
+
+  $('btnExportMyGpx').addEventListener('click', () => {
+    if (state.myTrack.length === 0) { toast('Kendi hareket geçmişiniz henüz boş.'); return; }
+    const cs = $('senderName').value.trim() || 'Web-1';
+    const xml = buildGpxXml(`${cs} Hareket Geçmişi`, [{ name: cs, pts: state.myTrack }]);
+    const fname = `${sanitizeFilename(cs)}_iz_${dateStamp()}.gpx`;
+    downloadFile(fname, xml, 'application/gpx+xml;charset=utf-8');
+    log(`Kendi GPX iziniz dışa aktarıldı: ${fname} (${state.myTrack.length} nokta)`);
+  });
+
+  $('btnExportAllGpx').addEventListener('click', () => {
+    const tracks = [];
+    for (const u of state.users.values()) {
+      if (u.track.length > 0) tracks.push({ name: u.sender, pts: u.track });
+    }
+    if (state.myTrack.length > 0) {
+      tracks.push({ name: ($('senderName').value.trim() || 'Web-1') + ' (Ben)', pts: state.myTrack });
+    }
+    if (tracks.length === 0) { toast('Dışa aktarılacak kullanıcı izi yok.'); return; }
+    const xml = buildGpxXml('SAR MAP Tüm Kullanıcı İzleri', tracks);
+    const fname = `sar_tum_izler_${dateStamp()}.gpx`;
+    downloadFile(fname, xml, 'application/gpx+xml;charset=utf-8');
+    log(`Tüm izler GPX olarak indirildi: ${fname} (${tracks.length} iz)`);
+  });
+
+  function exportPoisKml() {
+    const pois = [...state.objects.values()].filter(o => o.kind === 'POI');
+    if (pois.length === 0) { toast('Dışa aktarılacak POI yok.'); return; }
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
+    xml += `<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>SAR MAP POI Listesi</name>\n`;
+    for (const o of pois) {
+      const kColor = hexToKmlColor(o.color, 'ff');
+      xml += `    <Placemark>\n`;
+      xml += `      <name>${escXml(o.title)}</name>\n`;
+      if (o.note || o.sender) {
+        xml += `      <description>${escXml(o.note ? `${o.note}\nGönderen: ${o.sender}` : `Gönderen: ${o.sender}`)}</description>\n`;
+      }
+      xml += `      <Style><IconStyle><color>${kColor}</color></IconStyle></Style>\n`;
+      xml += `      <ExtendedData>\n`;
+      xml += `        <Data name="sar_id"><value>${escXml(o.id)}</value></Data>\n`;
+      xml += `        <Data name="sar_sender"><value>${escXml(o.sender)}</value></Data>\n`;
+      xml += `        <Data name="sar_iconName"><value>${escXml(o.iconName || 'pin')}</value></Data>\n`;
+      xml += `        <Data name="sar_color"><value>${escXml(o.color)}</value></Data>\n`;
+      xml += `      </ExtendedData>\n`;
+      xml += `      <Point><coordinates>${Number(o.lon).toFixed(7)},${Number(o.lat).toFixed(7)},0</coordinates></Point>\n`;
+      xml += `    </Placemark>\n`;
+    }
+    xml += `  </Document>\n</kml>\n`;
+    const fname = `sar_poiler_${dateStamp()}.kml`;
+    downloadFile(fname, xml, 'application/vnd.google-earth.kml+xml;charset=utf-8');
+    log(`POI KML dışa aktarıldı: ${fname} (${pois.length} POI)`);
+  }
+
+  function exportSectorsKml() {
+    const sectors = [...state.objects.values()].filter(o => o.kind === 'POLYGON');
+    if (sectors.length === 0) { toast('Dışa aktarılacak sektör yok.'); return; }
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
+    xml += `<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>SAR MAP Sektör Listesi</name>\n`;
+    for (const o of sectors) {
+      const lineColor = hexToKmlColor(o.color, 'ff');
+      const fillColor = hexToKmlColor(o.color, '40');
+      const ring = o.pts.slice();
+      const f = ring[0], l = ring[ring.length - 1];
+      if (f[0] !== l[0] || f[1] !== l[1]) ring.push([f[0], f[1]]);
+      const coordsStr = ring.map(([la, lo]) => `${Number(lo).toFixed(7)},${Number(la).toFixed(7)},0`).join(' ');
+      xml += `    <Placemark>\n`;
+      xml += `      <name>${escXml(o.title)}</name>\n`;
+      xml += `      <description>${escXml(o.note ? `${o.note}\nGönderen: ${o.sender} | Alan: ${fmtArea(calcPolygonAreaM2(o.pts))}` : `Gönderen: ${o.sender} | Alan: ${fmtArea(calcPolygonAreaM2(o.pts))}`)}</description>\n`;
+      xml += `      <Style><LineStyle><color>${lineColor}</color><width>2.5</width></LineStyle><PolyStyle><color>${fillColor}</color></PolyStyle></Style>\n`;
+      xml += `      <ExtendedData>\n`;
+      xml += `        <Data name="sar_id"><value>${escXml(o.id)}</value></Data>\n`;
+      xml += `        <Data name="sar_sender"><value>${escXml(o.sender)}</value></Data>\n`;
+      xml += `        <Data name="sar_color"><value>${escXml(o.color)}</value></Data>\n`;
+      xml += `      </ExtendedData>\n`;
+      xml += `      <Polygon><outerBoundaryIs><LinearRing><coordinates>${coordsStr}</coordinates></LinearRing></outerBoundaryIs></Polygon>\n`;
+      xml += `    </Placemark>\n`;
+    }
+    xml += `  </Document>\n</kml>\n`;
+    const fname = `sar_sektorler_${dateStamp()}.kml`;
+    downloadFile(fname, xml, 'application/vnd.google-earth.kml+xml;charset=utf-8');
+    log(`Sektör KML dışa aktarıldı: ${fname} (${sectors.length} sektör)`);
+  }
+
+  $('btnExportPoisKml').addEventListener('click', exportPoisKml);
+  $('btnExportSectorsKml').addEventListener('click', exportSectorsKml);
+  $('btnExportSectorsTop').addEventListener('click', exportSectorsKml);
+
+  function childrenByLocal(node, localName) {
+    return Array.from(node.children || []).filter(el => el.localName === localName);
+  }
+  function allByLocal(node, localName) {
+    return Array.from(node.getElementsByTagName('*')).filter(el => el.localName === localName);
+  }
+  function firstTextByLocal(node, localName) {
+    const el = allByLocal(node, localName)[0];
+    return el ? el.textContent.trim() : '';
+  }
+
+  $('btnImportGpx').addEventListener('click', () => $('fileImportGpx').click());
+  $('fileImportGpx').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const xml = new DOMParser().parseFromString(text, 'application/xml');
+      if (xml.getElementsByTagName('parsererror').length) throw new Error('Geçersiz GPX XML dosyası.');
+
+      const sender = $('senderName').value.trim() || 'Web-1';
+      const boundsPts = [];
+      let trkCount = 0, wptCount = 0;
+
+      const parsePtNodes = nodes => {
+        const pts = [];
+        for (const n of nodes) {
+          const lat = Number(n.getAttribute('lat'));
+          const lon = Number(n.getAttribute('lon'));
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+          const eleTxt = firstTextByLocal(n, 'ele');
+          const timeTxt = firstTextByLocal(n, 'time');
+          const ts = timeTxt ? Date.parse(timeTxt) : NaN;
+          pts.push({
+            lat, lon,
+            ele: eleTxt !== '' && Number.isFinite(Number(eleTxt)) ? Number(eleTxt) : undefined,
+            ts: Number.isFinite(ts) ? ts : undefined
+          });
+        }
+        return pts;
+      };
+
+      for (const trk of allByLocal(xml, 'trk')) {
+        const name = firstTextByLocal(trk, 'name') || file.name.replace(/\.gpx$/i, '');
+        const segNodes = allByLocal(trk, 'trkseg');
+        const pts = [];
+        if (segNodes.length > 0) for (const seg of segNodes) pts.push(...parsePtNodes(childrenByLocal(seg, 'trkpt')));
+        else pts.push(...parsePtNodes(allByLocal(trk, 'trkpt')));
+        if (pts.length >= 2) {
+          const id = makeObjectId('gpx');
+          const color = TRACK_PALETTE[state.gpxTracks.size % TRACK_PALETTE.length];
+          const layer = L.polyline(pts.map(p => [p.lat, p.lon]), { color, weight: 3, opacity: 0.9 })
+            .bindTooltip(`GPX: ${esc(name)} (${pts.length} nokta)`, { sticky: true, className: 'sector-label' })
+            .addTo(state.layers.tracks);
+          state.gpxTracks.set(id, { id, name, pts, color, layer });
+          pts.forEach(p => boundsPts.push([p.lat, p.lon]));
+          trkCount++;
+        }
+      }
+
+      for (const rte of allByLocal(xml, 'rte')) {
+        const name = firstTextByLocal(rte, 'name') || file.name.replace(/\.gpx$/i, '');
+        const pts = parsePtNodes(childrenByLocal(rte, 'rtept'));
+        if (pts.length >= 2) {
+          const id = makeObjectId('gpx');
+          const color = TRACK_PALETTE[state.gpxTracks.size % TRACK_PALETTE.length];
+          const layer = L.polyline(pts.map(p => [p.lat, p.lon]), { color, weight: 3, dashArray: '6,4', opacity: 0.9 })
+            .bindTooltip(`GPX Rota: ${esc(name)} (${pts.length} nokta)`, { sticky: true, className: 'sector-label' })
+            .addTo(state.layers.tracks);
+          state.gpxTracks.set(id, { id, name, pts, color, layer });
+          pts.forEach(p => boundsPts.push([p.lat, p.lon]));
+          trkCount++;
+        }
+      }
+
+      for (const wpt of allByLocal(xml, 'wpt')) {
+        const lat = Number(wpt.getAttribute('lat'));
+        const lon = Number(wpt.getAttribute('lon'));
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        const title = firstTextByLocal(wpt, 'name') || 'GPX Nokta';
+        const note = firstTextByLocal(wpt, 'desc') || firstTextByLocal(wpt, 'cmt');
+        upsertObject({
+          id: makeObjectId('poi'), kind: 'POI', sender, ts: Date.now(),
+          lat, lon, title, note, iconName: 'pin', color: '#0d9488', src: 'IMPORT'
+        }, true);
+        boundsPts.push([lat, lon]);
+        wptCount++;
+      }
+
+      renderLists();
+      if (boundsPts.length) map.fitBounds(boundsPts, { padding: [40, 40] });
+      log(`GPX içe aktarıldı (${file.name}): ${trkCount} iz, ${wptCount} nokta (yerel — otomatik gönderilmedi).`);
+      toast(`GPX yüklendi: ${trkCount} iz, ${wptCount} POI (yalnızca yerel).`);
+    } catch (err) {
+      log('GPX içe aktarma hatası: ' + err.message, 'ERR');
+      toast('GPX hatası: ' + err.message);
+    }
+  });
+
+  function parseKmlCoords(text) {
+    const out = [];
+    for (const tok of String(text || '').trim().split(/\s+/)) {
+      if (!tok) continue;
+      const p = tok.split(',');
+      if (p.length >= 2) {
+        const lon = Number(p[0]), lat = Number(p[1]);
+        if (Number.isFinite(lat) && Number.isFinite(lon)) out.push([lat, lon]);
+      }
+    }
+    return out;
+  }
+
+  $('btnImportKml').addEventListener('click', () => $('fileImportKml').click());
+  $('fileImportKml').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const xml = new DOMParser().parseFromString(text, 'application/xml');
+      if (xml.getElementsByTagName('parsererror').length) throw new Error('Geçersiz KML XML dosyası.');
+
+      const styleMap = new Map();
+      for (const st of allByLocal(xml, 'Style')) {
+        const sid = st.getAttribute('id');
+        if (!sid) continue;
+        styleMap.set('#' + sid, {
+          iconCol: firstTextByLocal(allByLocal(st, 'IconStyle')[0] || st, 'color'),
+          lineCol: firstTextByLocal(allByLocal(st, 'LineStyle')[0] || st, 'color'),
+          polyCol: firstTextByLocal(allByLocal(st, 'PolyStyle')[0] || st, 'color')
+        });
+      }
+
+      const defaultSender = $('senderName').value.trim() || 'Web-1';
+      const boundsPts = [];
+      let poiCount = 0, secCount = 0, lineCount = 0;
+
+      for (const pm of allByLocal(xml, 'Placemark')) {
+        const name = firstTextByLocal(pm, 'name') || 'KML Nesne';
+        const desc = firstTextByLocal(pm, 'description');
+        const ext = {};
+        for (const d of allByLocal(pm, 'Data')) {
+          const k = d.getAttribute('name');
+          const v = firstTextByLocal(d, 'value');
+          if (k) ext[k] = v;
+        }
+        const stRef = styleMap.get(firstTextByLocal(pm, 'styleUrl')) || {};
+        const inlineStyle = childrenByLocal(pm, 'Style')[0];
+        const iconColorRaw = (inlineStyle ? firstTextByLocal(allByLocal(inlineStyle, 'IconStyle')[0] || inlineStyle, 'color') : '') || stRef.iconCol;
+        const lineColorRaw = (inlineStyle ? firstTextByLocal(allByLocal(inlineStyle, 'LineStyle')[0] || inlineStyle, 'color') : '') || stRef.lineCol;
+        const polyColorRaw = (inlineStyle ? firstTextByLocal(allByLocal(inlineStyle, 'PolyStyle')[0] || inlineStyle, 'color') : '') || stRef.polyCol;
+
+        const sender = ext.sar_sender || defaultSender;
+        const iconName = ext.sar_iconName || 'pin';
+        const extColor = ext.sar_color ? parseColor(ext.sar_color) : '';
+
+        const points = allByLocal(pm, 'Point');
+        for (let idx = 0; idx < points.length; idx++) {
+          const c = parseKmlCoords(firstTextByLocal(points[idx], 'coordinates'));
+          if (c.length === 0) continue;
+          const [lat, lon] = c[0];
+          const color = extColor || kmlColorToHex(iconColorRaw, '#0d9488');
+          const id = (idx === 0 && ext.sar_id) ? ext.sar_id : makeObjectId('poi');
+          upsertObject({ id, kind: 'POI', sender, ts: Date.now(), lat, lon, title: name, note: desc, iconName, color, src: 'IMPORT' }, true);
+          boundsPts.push([lat, lon]); poiCount++;
+        }
+
+        const polys = allByLocal(pm, 'Polygon');
+        for (let idx = 0; idx < polys.length; idx++) {
+          const outer = allByLocal(polys[idx], 'outerBoundaryIs')[0] || polys[idx];
+          const pts = parseKmlCoords(firstTextByLocal(outer, 'coordinates'));
+          if (pts.length >= 4) {
+            const first = pts[0], last = pts[pts.length - 1];
+            if (Math.abs(first[0] - last[0]) < 1e-8 && Math.abs(first[1] - last[1]) < 1e-8) pts.pop();
+          }
+          if (pts.length < 3) continue;
+          const color = extColor || kmlColorToHex(lineColorRaw || polyColorRaw, '#ef4444');
+          const id = (idx === 0 && ext.sar_id) ? ext.sar_id : makeObjectId('shp');
+          upsertObject({ id, kind: 'POLYGON', sender, ts: Date.now(), pts, title: name, note: desc, color, src: 'IMPORT' }, true);
+          pts.forEach(p => boundsPts.push(p)); secCount++;
+        }
+
+        const lines = allByLocal(pm, 'LineString');
+        for (let idx = 0; idx < lines.length; idx++) {
+          const pts = parseKmlCoords(firstTextByLocal(lines[idx], 'coordinates'));
+          if (pts.length < 2) continue;
+          const color = extColor || kmlColorToHex(lineColorRaw, '#f59e0b');
+          const id = (idx === 0 && ext.sar_id) ? ext.sar_id : makeObjectId('shp');
+          upsertObject({ id, kind: 'POLYLINE', sender, ts: Date.now(), pts, title: name, note: desc, color, src: 'IMPORT' }, true);
+          pts.forEach(p => boundsPts.push(p)); lineCount++;
+        }
+      }
+
+      if (boundsPts.length) map.fitBounds(boundsPts, { padding: [40, 40] });
+      log(`KML içe aktarıldı (${file.name}): ${poiCount} POI, ${secCount} Sektör, ${lineCount} Çizgi (yerel — otomatik gönderilmedi).`);
+      toast(`KML yüklendi: ${poiCount} POI, ${secCount} Sektör${lineCount ? `, ${lineCount} Çizgi` : ''}. Göndermek için MQTT/4-FSK butonunu kullanın.`, 5000);
+    } catch (err) {
+      log('KML içe aktarma hatası: ' + err.message, 'ERR');
+      toast('KML hatası: ' + err.message);
+    }
+  });
+
+  // ---------------- MQTT CLIENT ----------------
+  function setMqttBadge(text, cls = '') {
+    const b = $('mqttBadge');
+    b.textContent = text;
+    b.className = 'pill ' + cls;
+  }
+
+  $('btnMqttConnect').addEventListener('click', () => {
+    if (state.mqttClient) state.mqttClient.end(true);
+    const host = $('mqttHost').value.trim();
+    const port = Number($('mqttPort').value) || 8084;
+    const path = $('mqttPath').value.trim() || '/mqtt';
+    const username = $('mqttUser').value.trim();
+    const password = $('mqttPass').value;
+    const clientId = $('mqttClientId').value.trim() || `sarweb-${username || 'anon'}-${randomHex(2)}`;
+
+    if (!host || !username || !password) {
+      toast('Host, Kullanıcı Adı ve Parola gerekli.');
+      return;
+    }
+    const url = `wss://${host}:${port}${path.startsWith('/') ? path : '/' + path}`;
+    setMqttBadge('MQTT: Bağlanıyor', 'warn');
+    log(`MQTT bağlanılıyor: ${url} (clientId=${clientId})`);
+
+    const client = mqtt.connect(url, {
+      clientId, username, password,
+      protocolVersion: 4,
+      clean: true, connectTimeout: 10000, reconnectPeriod: 5000
+    });
+    state.mqttClient = client;
+
+    client.on('connect', () => {
+      setMqttBadge('MQTT: Bağlı', 'ok');
+      const subTopic = getSubTopic();
+      client.subscribe(subTopic, { qos: 1 }, err => {
+        if (err) log('Abonelik hatası: ' + err.message, 'ERR');
+        else {
+          state.activeSubTopic = subTopic;
+          log(`Abone olundu: ${subTopic}`);
+        }
+      });
+      toast('MQTT bağlandı.');
+    });
+    client.on('reconnect', () => setMqttBadge('MQTT: Yeniden', 'warn'));
+    client.on('close', () => {
+      state.activeSubTopic = null;
+      setMqttBadge('MQTT: Kapalı', '');
+    });
+    client.on('error', err => { setMqttBadge('MQTT: Hata', 'err'); log('MQTT hatası: ' + err.message, 'ERR'); });
+    client.on('message', (topic, payload) => {
+      handleIncomingMqtt(topic, payload.toString('utf8'));
+    });
+  });
+
+  $('btnMqttDisconnect').addEventListener('click', () => {
+    if (state.mqttClient) {
+      state.mqttClient.end(true);
+      state.mqttClient = null;
+      state.activeSubTopic = null;
+      setMqttBadge('MQTT: Kapalı', '');
+      log('MQTT bağlantısı kapatıldı.');
+    }
+  });
+
+  function isValidMqttSegment(seg) {
+    return typeof seg === 'string' && seg.length >= 1 && seg.length <= 64 &&
+      !/[\/+#\s\x00-\x1f\x7f-\x9f]/.test(seg);
+  }
+  function isValidApkCoord(lat, lon) {
+    return Number.isFinite(lat) && Number.isFinite(lon) &&
+      !(lat === 0 && lon === 0) &&
+      lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+  }
+  function downsamplePoints(pts, maxPts) {
+    if (pts.length <= maxPts) return pts;
+    const out = [pts[0]];
+    const step = (pts.length - 1) / (maxPts - 1);
+    for (let i = 1; i < maxPts - 1; i++) out.push(pts[Math.round(i * step)]);
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+
+  function mqttPublish(suffix, payloadObj, qos, retain, isAuto = false) {
+    if (!state.mqttClient || !state.mqttClient.connected) {
+      if (isAuto) {
+        toast('Yerelde kaydedildi; MQTT bağlı olmadığı için gönderilmedi.', 4200);
+        log(`Otomatik MQTT atlandı (${suffix}): bağlantı yok.`, 'WARN');
+      } else {
+        toast('MQTT bağlı değil.');
+      }
+      return false;
+    }
+    const ops = getOpsId();
+    const user = $('mqttUser').value.trim();
+    if (!isValidMqttSegment(ops) || !isValidMqttSegment(user)) {
+      const msg = 'Operasyon kodu veya MQTT Kullanıcı Adı geçersiz (boşluk, /, +, # yasak; en fazla 64 karakter).';
+      toast(msg, 4500);
+      log(`TX MQTT iptal: ${msg}`, 'ERR');
+      return false;
+    }
+    const topic = `sektor/v1/ops/${ops}/u/${user}/${suffix}`;
+    const str = JSON.stringify(payloadObj);
+    const byteLen = new TextEncoder().encode(str).length;
+    if (byteLen < 2 || byteLen > APK_MAX_PAYLOAD_BYTES) {
+      toast(`MQTT paket boyutu sınırı aşıldı (${byteLen} B / ${APK_MAX_PAYLOAD_BYTES} B).`, 4500);
+      log(`TX MQTT iptal (${topic}): ${byteLen} bayt > ${APK_MAX_PAYLOAD_BYTES}`, 'ERR');
+      return false;
+    }
+    state.mqttClient.publish(topic, str, { qos, retain }, err => {
+      if (err) log(`TX MQTT hata (${topic}): ${err.message}`, 'ERR');
+      else {
+        state.stats.tx++;
+        updateStats();
+        log(`TX MQTT → ${topic} (QoS=${qos}, retain=${retain}, ${byteLen} B)` + ($('chkRawMqtt').checked ? `\n  ${str}` : ''));
+      }
+    });
+    return true;
+  }
+
+  $('btnPubMyPosMqtt').addEventListener('click', () => {
+    if (!state.myPos) { toast('Önce kendi konumunuzu ayarlayın.'); return; }
+    const lat = Number(Number(state.myPos.lat).toFixed(7));
+    const lon = Number(Number(state.myPos.lon).toFixed(7));
+    if (!isValidApkCoord(lat, lon)) {
+      toast('Geçersiz konum koordinatı (0,0 veya aralık dışı).');
+      return;
+    }
+    const sender = ($('senderName').value.trim() || 'Web-1').slice(0, 40);
+    const ts = Math.max(1, Math.floor(Date.now()));
+    const id = makeObjectId('pos').slice(0, 64);
+    markSent(id, ts);
+    mqttPublish('pos', { v: 1, type: 'pos', id, sender, ts, lat, lon }, 0, true, false);
+  });
+
+  function formatPtsForMqtt(pts) {
+    return pts.map(([lat, lon]) => [Number(lat.toFixed(7)), Number(lon.toFixed(7))]);
+  }
+
+  // APK v1 exact schema: `color` is required (signed 32-bit Int) for `shape`,
+  // so we send the APK's fixed default (-2349530) instead of the local UI color.
+  function publishObjectMqtt(obj, isAuto = false) {
+    const safeId = String(obj.id || '').trim().slice(0, 64);
+    const safeSender = (String(obj.sender || '').trim() || $('senderName').value.trim() || 'Web-1').slice(0, 40);
+    if (!safeId || !safeSender) {
+      toast('MQTT iptal: id veya gönderen adı boş.');
+      return;
+    }
+    const baseTs = Number(obj.ts);
+    const ts = !isAuto
+      ? Math.max(Date.now(), Number.isFinite(baseTs) ? Math.floor(baseTs) + 1 : 1)
+      : (Number.isFinite(baseTs) && baseTs > 0 ? Math.floor(baseTs) : Date.now());
+    obj.ts = ts;
+
+    let ok = false;
+
+    if (obj.kind === 'POI') {
+      const lat = Number(Number(obj.lat).toFixed(7));
+      const lon = Number(Number(obj.lon).toFixed(7));
+      if (!isValidApkCoord(lat, lon)) {
+        toast('POI MQTT iptal: geçersiz koordinat.');
+        return;
+      }
+      const rawIcon = String(obj.iconName || '').trim();
+      const icon = /^[A-Za-z0-9_]{1,40}$/.test(rawIcon) ? rawIcon : 'pin';
+      ok = mqttPublish('poi', {
+        v: 1,
+        type: 'poi',
+        id: safeId,
+        sender: safeSender,
+        ts,
+        icon,
+        title: String(obj.title || 'POI').slice(0, 120),
+        note: String(obj.note || '').slice(0, 400),
+        lat,
+        lon
+      }, 1, false, isAuto);
+    } else if (obj.kind === 'POLYGON' || obj.kind === 'POLYLINE' || obj.kind === 'BEARING_ARROW') {
+      const rawPts = Array.isArray(obj.pts) ? obj.pts : [];
+      let pts = rawPts
+        .map(p => Array.isArray(p) ? [Number(p[0]), Number(p[1])] : [Number(p?.lat), Number(p?.lon)])
+        .filter(([lat, lon]) => isValidApkCoord(lat, lon));
+
+      if (obj.kind === 'BEARING_ARROW') {
+        if (pts.length < 2) {
+          toast('Kerteriz MQTT iptal: 2 geçerli nokta gerekli.');
+          return;
+        }
+        if (pts.length > 2) pts = [pts[0], pts[pts.length - 1]];
+      } else {
+        const minPts = obj.kind === 'POLYGON' ? 3 : 2;
+        if (pts.length < minPts) {
+          toast(`${obj.kind} MQTT iptal: en az ${minPts} geçerli nokta gerekli.`);
+          return;
+        }
+        if (pts.length > APK_MAX_SHAPE_POINTS) {
+          const origLen = pts.length;
+          pts = downsamplePoints(pts, APK_MAX_SHAPE_POINTS);
+          log(`Uyarı: ${obj.title} ${origLen} noktadan ${pts.length} noktaya seyreltildi (APK sınırı: 200).`, 'WARN');
+          toast(`APK sınırı (200): şekil ${pts.length} noktaya seyreltilerek gönderiliyor.`, 4000);
+        }
+      }
+
+      const defaultTitle = obj.kind === 'POLYGON' ? 'Sektör' : (obj.kind === 'POLYLINE' ? 'Rota' : 'Kerteriz Oku');
+      ok = mqttPublish('shape', {
+        v: 1,
+        type: 'shape',
+        id: safeId,
+        sender: safeSender,
+        ts,
+        kind: obj.kind,
+        title: String(obj.title || defaultTitle).slice(0, 120),
+        color: APK_DEFAULT_COLOR_ARGB,
+        pts: formatPtsForMqtt(pts)
+      }, 1, false, isAuto);
+    }
+    if (ok) markSent(safeId, ts);
+  }
+
+  function normPts(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.map(p => {
+      if (Array.isArray(p) && p.length >= 2) return [Number(p[0]), Number(p[1])];
+      if (p && typeof p === 'object') {
+        const la = p.lat ?? p.latitude;
+        const lo = p.lon ?? p.lng ?? p.longitude;
+        if (la !== undefined && lo !== undefined) return [Number(la), Number(lo)];
+      }
+      return null;
+    }).filter(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  }
+
+  function handleIncomingMqtt(topic, text) {
+    state.stats.rx++;
+    updateStats();
+    if ($('chkRawMqtt').checked) {
+      log(`RX HAM ← ${topic}\n  ${text.slice(0, 1200)}`);
+    }
+
+    let data;
+    try { data = JSON.parse(text); }
+    catch { log(`RX MQTT JSON hatası (${topic})`, 'WARN'); return; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      log(`RX MQTT geçersiz JSON nesnesi (${topic})`, 'WARN'); return;
+    }
+
+    const parts = topic.split('/');
+    const rxOps = parts[3] || '';
+    const topicUser = parts[5] || '';
+    const leaf = (parts[6] || '').toLowerCase();
+    const sender = String(data.sender || topicUser || 'Bilinmiyor');
+    const ts = Number(data.ts ?? data.timestampMs ?? Date.now());
+    const type = String(data.type || leaf).toLowerCase();
+
+    if (rxOps && rxOps !== getOpsId()) {
+      log(`⚠ Farklı operasyon kodu tespit edildi: gelen="${rxOps}", seçili="${getOpsId()}" (${sender})`, 'WARN');
+    }
+
+    if (leaf === 'geofence' || type === 'geofence') {
+      const ev = `${sender}: ${data.event || 'EVENT'} (${data.sectorTitle || ''}) ${data.distanceMeters ? Math.round(data.distanceMeters) + 'm' : ''} ${data.returnBearingDeg ? Math.round(data.returnBearingDeg) + '°' : ''}`;
+      log(`GEOFENCE UYARI: ${ev}`, 'WARN');
+      toast('⚠ Sektör Uyarısı: ' + ev, 6000);
+      return;
+    }
+
+    if (data.id && isDuplicate(data.id, ts)) {
+      state.stats.dup++;
+      updateStats();
+      log(`RX YANKI/DEDUP: broker mesajı doğruladı (id=${data.id}, sender=${sender})`);
+      return;
+    }
+
+    if (type === 'pos' || type === 'position' || leaf === 'pos') {
+      const lat = Number(data.lat ?? data.latitude);
+      const lon = Number(data.lon ?? data.lng ?? data.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        log(`RX POS geçersiz koordinat (${topic})`, 'WARN'); return;
+      }
+      upsertUserPos(sender, lat, lon, ts, 'MQTT');
+      log(`RX MQTT POS: ${sender} (${lat.toFixed(5)}, ${lon.toFixed(5)})`);
+      return;
+    }
+    if (type === 'poi' || leaf === 'poi') {
+      const lat = Number(data.lat ?? data.latitude);
+      const lon = Number(data.lon ?? data.lng ?? data.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        log(`RX POI geçersiz koordinat (${topic})`, 'WARN'); return;
+      }
+      const existing = data.id ? state.objects.get(data.id) : null;
+      const color = existing ? existing.color : '#3b82f6';
+      upsertObject({
+        id: data.id || makeObjectId('mpoi'), kind: 'POI', sender, ts,
+        lat, lon,
+        title: String(data.title || data.name || 'POI'),
+        note: String(data.note || ''),
+        iconName: String(data.iconName || data.icon || 'pin'),
+        color, src: 'MQTT'
+      });
+      log(`RX MQTT POI: ${data.title || data.name || ''} (${sender})`);
+      return;
+    }
+    if (type === 'shape' || leaf === 'shape') {
+      const kind = String(data.shapeKind || data.kind || '').toUpperCase();
+      const pts = normPts(data.pts || data.coords || data.points);
+      const existing = data.id ? state.objects.get(data.id) : null;
+      const defaultCol = kind.includes('BEARING') ? '#f59e0b' : '#ef4444';
+      const color = existing ? existing.color : defaultCol;
+      if (kind.includes('BEARING') || data.bearing !== undefined || data.azimuth !== undefined) {
+        const lat = Number(data.lat ?? pts[0]?.[0]);
+        const lon = Number(data.lon ?? data.lng ?? pts[0]?.[1]);
+        const br = Number(data.bearing ?? data.azimuth ?? (pts.length >= 2 ? calcBearing(pts[0][0], pts[0][1], pts[1][0], pts[1][1]) : 0));
+        const dist = Number(data.distance ?? (pts.length >= 2 ? calcDistance(pts[0][0], pts[0][1], pts[1][0], pts[1][1]) : 500));
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) { log(`RX KERTERİZ eksik alan (${topic})`, 'WARN'); return; }
+        upsertObject({
+          id: data.id || makeObjectId('mbrg'), kind: 'BEARING_ARROW', sender, ts,
+          lat, lon, bearing: br, distance: dist,
+          pts: pts.length >= 2 ? pts : [[lat, lon], calcDestination(lat, lon, br, dist)],
+          title: String(data.title || data.name || `Kerteriz ${br.toFixed(0)}°`),
+          note: String(data.note || ''), color, src: 'MQTT'
+        });
+        log(`RX MQTT KERTERİZ: ${data.title || br.toFixed(0)+'°'} (${sender})`);
+      } else if (kind.includes('LINE') && pts.length >= 2) {
+        upsertObject({
+          id: data.id || makeObjectId('mlin'), kind: 'POLYLINE', sender, ts,
+          pts, title: String(data.title || data.name || 'Çizgi'), note: String(data.note || ''), color, src: 'MQTT'
+        });
+        log(`RX MQTT ÇİZGİ: ${data.title || ''} (${sender})`);
+      } else if (pts.length >= 3) {
+        upsertObject({
+          id: data.id || makeObjectId('msec'), kind: 'POLYGON', sender, ts,
+          pts, title: String(data.title || data.name || 'Sektör'), note: String(data.note || ''), color, src: 'MQTT'
+        });
+        log(`RX MQTT SEKTÖR: ${data.title || ''} (${sender})`);
+      } else {
+        log(`RX SHAPE eşleşmedi (kind="${kind}", pts=${pts.length})`, 'WARN');
+      }
+      return;
+    }
+    log(`RX bilinmeyen mesaj tipi: type="${type}" leaf="${leaf}"`, 'WARN');
+  }
+
+  // ---------------- 4-FSK ACOUSTIC MODEM (KORUNDU) ----------------
+  const encUtf8 = new TextEncoder();
+  const decUtf8 = new TextDecoder();
+
+  function getFskCfg() {
+    return {
+      freqs: [+$('fskF0').value, +$('fskF1').value, +$('fskF2').value, +$('fskF3').value],
+      symMs: Math.max(8, Math.min(40, +$('fskSymMs').value || 12)),
+      preambleMs: Math.max(120, +$('fskPreambleMs').value || 400),
+      syncWord: parseInt($('fskSync').value.trim() || 'D391', 16) & 0xFFFF,
+      fecRep2: $('fskFec').value === 'rep2',
+      volume: +$('fskVolume').value || 0.7,
+      minPower: +$('fskMinPwr').value || 0.05
+    };
+  }
+  function crc16Ccitt(bytes) {
+    let crc = 0xFFFF;
+    for (let i = 0; i < bytes.length; i++) {
+      crc ^= (bytes[i] << 8);
+      for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xFFFF) : ((crc << 1) & 0xFFFF);
+    }
+    return crc;
+  }
+  function bytesToDibits(bytes, fecRep2) {
+    const out = [];
+    for (let i = 0; i < bytes.length; i++) {
+      const v = bytes[i];
+      for (const d of [(v >> 6) & 3, (v >> 4) & 3, (v >> 2) & 3, v & 3]) {
+        out.push(d);
+        if (fecRep2) out.push(d);
+      }
+    }
+    return out;
+  }
+  function buildFrameBytes(typeByte, payloadBytes) {
+    const len = payloadBytes.length;
+    if (len > 220) throw new Error('Paket 220 baytı aştı: ' + len);
+    const body = new Uint8Array(2 + len);
+    body[0] = len; body[1] = typeByte; body.set(payloadBytes, 2);
+    const crc = crc16Ccitt(body);
+    const frame = new Uint8Array(body.length + 2);
+    frame.set(body, 0); frame[body.length] = (crc >> 8) & 0xFF; frame[body.length + 1] = crc & 0xFF;
+    return frame;
+  }
+  function packStr(str, maxBytes = 24) {
+    const b = encUtf8.encode(String(str || ''));
+    return b.length > maxBytes ? b.slice(0, maxBytes) : b;
+  }
+  function encodePosPayload(sender, lat, lon, tsMs) {
+    const sb = packStr(sender, 12), out = new Uint8Array(1 + sb.length + 12), dv = new DataView(out.buffer);
+    out[0] = sb.length; out.set(sb, 1); let o = 1 + sb.length;
+    dv.setInt32(o, Math.round(lat * 1e6), false); o += 4;
+    dv.setInt32(o, Math.round(lon * 1e6), false); o += 4;
+    dv.setUint32(o, Math.floor(tsMs / 1000) >>> 0, false);
+    return out;
+  }
+  function encodePoiPayload(obj) {
+    const sb = packStr(obj.sender, 12), tb = packStr(obj.title, 24), rgb = hexToRgbBytes(obj.color);
+    const out = new Uint8Array(1 + sb.length + 8 + 1 + tb.length + 3), dv = new DataView(out.buffer);
+    let o = 0; out[o++] = sb.length; out.set(sb, o); o += sb.length;
+    dv.setInt32(o, Math.round(obj.lat * 1e6), false); o += 4;
+    dv.setInt32(o, Math.round(obj.lon * 1e6), false); o += 4;
+    out[o++] = tb.length; out.set(tb, o); o += tb.length; out.set(rgb, o);
+    return out;
+  }
+  function encodeSectorPayload(obj) {
+    const sb = packStr(obj.sender, 12), tb = packStr(obj.title, 20), rgb = hexToRgbBytes(obj.color);
+    const maxPts = Math.floor((215 - (1 + sb.length + 1 + tb.length + 3 + 1)) / 8);
+    const pts = obj.pts.slice(0, Math.min(20, maxPts));
+    const out = new Uint8Array(1 + sb.length + 1 + tb.length + 3 + 1 + pts.length * 8), dv = new DataView(out.buffer);
+    let o = 0; out[o++] = sb.length; out.set(sb, o); o += sb.length;
+    out[o++] = tb.length; out.set(tb, o); o += tb.length; out.set(rgb, o); o += 3; out[o++] = pts.length;
+    for (const [la, lo] of pts) { dv.setInt32(o, Math.round(la * 1e6), false); o += 4; dv.setInt32(o, Math.round(lo * 1e6), false); o += 4; }
+    return out;
+  }
+  function encodeBearingPayload(obj) {
+    const sb = packStr(obj.sender, 12), tb = packStr(obj.title, 20), rgb = hexToRgbBytes(obj.color);
+    const out = new Uint8Array(1 + sb.length + 14 + 1 + tb.length + 3), dv = new DataView(out.buffer);
+    let o = 0; out[o++] = sb.length; out.set(sb, o); o += sb.length;
+    dv.setInt32(o, Math.round(obj.lat * 1e6), false); o += 4;
+    dv.setInt32(o, Math.round(obj.lon * 1e6), false); o += 4;
+    dv.setUint16(o, Math.round((obj.bearing % 360) * 10), false); o += 2;
+    dv.setUint32(o, Math.max(0, Math.round(obj.distance)) >>> 0, false); o += 4;
+    out[o++] = tb.length; out.set(tb, o); o += tb.length; out.set(rgb, o);
+    return out;
+  }
+  function decodePayload(typeByte, data) {
+    const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    let o = 0;
+    const need = n => { if (o + n > data.length) throw new Error('Eksik 4-FSK payload'); };
+    if (typeByte === 0x01) {
+      need(1); const sl = data[o++]; need(sl + 12);
+      const sender = decUtf8.decode(data.slice(o, o + sl)); o += sl;
+      const lat = dv.getInt32(o, false) / 1e6; o += 4;
+      const lon = dv.getInt32(o, false) / 1e6; o += 4;
+      upsertUserPos(sender, lat, lon, dv.getUint32(o, false) * 1000 || Date.now(), 'FSK');
+      log(`RX 4-FSK POS: ${sender} (${lat.toFixed(5)}, ${lon.toFixed(5)})`); toast(`4-FSK Konum: ${sender}`);
+    } else if (typeByte === 0x02) {
+      need(1); const sl = data[o++]; need(sl + 9);
+      const sender = decUtf8.decode(data.slice(o, o + sl)); o += sl;
+      const lat = dv.getInt32(o, false) / 1e6; o += 4;
+      const lon = dv.getInt32(o, false) / 1e6; o += 4;
+      const tl = data[o++]; need(tl + 3);
+      const title = decUtf8.decode(data.slice(o, o + tl)); o += tl;
+      const color = rgbBytesToHex(data[o], data[o+1], data[o+2]);
+      const id = `fsk-poi-${sender}-${Math.round(lat*1e5)}-${Math.round(lon*1e5)}`;
+      const ts = Date.now();
+      if (!isDuplicate(id, ts)) {
+        upsertObject({ id, kind: 'POI', sender, ts, lat, lon, title, color, src: 'FSK' });
+        log(`RX 4-FSK POI: ${title} (${sender})`); toast(`4-FSK POI: ${title}`);
+      }
+    } else if (typeByte === 0x03) {
+      need(1); const sl = data[o++]; need(sl + 1);
+      const sender = decUtf8.decode(data.slice(o, o + sl)); o += sl;
+      const tl = data[o++]; need(tl + 4);
+      const title = decUtf8.decode(data.slice(o, o + tl)); o += tl;
+      const color = rgbBytesToHex(data[o], data[o+1], data[o+2]); o += 3;
+      const cnt = data[o++]; need(cnt * 8);
+      const pts = [];
+      for (let i = 0; i < cnt; i++) { const la = dv.getInt32(o, false) / 1e6; o += 4; const lo = dv.getInt32(o, false) / 1e6; o += 4; pts.push([la, lo]); }
+      if (pts.length >= 3) {
+        upsertObject({ id: `fsk-sec-${sender}-${title}-${pts.length}`, kind: 'POLYGON', sender, ts: Date.now(), pts, title, color, src: 'FSK' });
+        log(`RX 4-FSK SEKTÖR: ${title} (${pts.length} köşe)`); toast(`4-FSK Sektör: ${title}`);
+      }
+    } else if (typeByte === 0x04) {
+      need(1); const sl = data[o++]; need(sl + 15);
+      const sender = decUtf8.decode(data.slice(o, o + sl)); o += sl;
+      const lat = dv.getInt32(o, false) / 1e6; o += 4;
+      const lon = dv.getInt32(o, false) / 1e6; o += 4;
+      const bearing = dv.getUint16(o, false) / 10; o += 2;
+      const distance = dv.getUint32(o, false); o += 4;
+      const tl = data[o++]; need(tl + 3);
+      const title = decUtf8.decode(data.slice(o, o + tl)); o += tl;
+      const color = rgbBytesToHex(data[o], data[o+1], data[o+2]);
+      upsertObject({ id: `fsk-brg-${sender}-${Math.round(lat*1e5)}-${Math.round(bearing*10)}`, kind: 'BEARING_ARROW', sender, ts: Date.now(), lat, lon, bearing, distance, pts: [[lat, lon], calcDestination(lat, lon, bearing, distance)], title, color, src: 'FSK' });
+      log(`RX 4-FSK KERTERİZ: ${title} (${bearing.toFixed(1)}°, ${fmtDist(distance)})`); toast(`4-FSK Kerteriz: ${title}`);
+    } else if (typeByte === 0x05) {
+      need(1); const sl = data[o++]; need(sl + 1);
+      const sender = decUtf8.decode(data.slice(o, o + sl)); o += sl;
+      const ml = data[o++]; need(ml);
+      const msg = decUtf8.decode(data.slice(o, o + ml));
+      log(`RX 4-FSK METİN [${sender}]: ${msg}`); toast(`4-FSK [${sender}]: ${msg}`, 5000);
+    }
+  }
+  function buildSymbolsForFrame(typeByte, payloadBytes, cfg) {
+    const frameBytes = buildFrameBytes(typeByte, payloadBytes);
+    const preambleCount = Math.max(8, Math.round(cfg.preambleMs / cfg.symMs));
+    const syms = [];
+    for (let i = 0; i < preambleCount; i++) syms.push(i % 2 === 0 ? 0 : 3);
+    for (let shift = 14; shift >= 0; shift -= 2) syms.push((cfg.syncWord >> shift) & 3);
+    syms.push(...bytesToDibits(frameBytes, cfg.fecRep2));
+    return { syms, byteLen: frameBytes.length, durSec: (syms.length * cfg.symMs) / 1000 };
+  }
+  function modulatePcm(syms, sr, cfg) {
+    const symLen = sr * (cfg.symMs / 1000), total = Math.ceil(syms.length * symLen), pcm = new Float32Array(total);
+    let phase = 0; const fadeSamples = Math.min(Math.round(sr * 0.003), Math.floor(total / 4));
+    for (let i = 0; i < total; i++) {
+      const freq = cfg.freqs[syms[Math.min(syms.length - 1, Math.floor(i / symLen))]];
+      phase += (2 * Math.PI * freq) / sr;
+      let env = cfg.volume;
+      if (i < fadeSamples) env *= (i / fadeSamples);
+      else if (i >= total - fadeSamples) env *= ((total - 1 - i) / fadeSamples);
+      pcm[i] = Math.sin(phase) * env;
+    }
+    return pcm;
+  }
+  async function ensureAudioCtx() {
+    if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (state.audioCtx.state === 'suspended') await state.audioCtx.resume();
+    return state.audioCtx;
+  }
+  async function transmitFsk(typeByte, payloadBytes, label) {
+    const ctx = await ensureAudioCtx(), cfg = getFskCfg();
+    const { syms, byteLen, durSec } = buildSymbolsForFrame(typeByte, payloadBytes, cfg);
+    const pcm = modulatePcm(syms, ctx.sampleRate, cfg), buf = ctx.createBuffer(1, pcm.length, ctx.sampleRate);
+    buf.getChannelData(0).set(pcm);
+    state.isTransmitting = true; resetRxState();
+    $('fskStatus').textContent = `TX: ${label} (${byteLen} B, ~${durSec.toFixed(2)} sn)`;
+    log(`TX 4-FSK: ${label} | ${byteLen} bayt | ${durSec.toFixed(2)} sn`);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+    src.onended = () => {
+      state.isTransmitting = false; state.txCooldownUntil = Date.now() + 250; resetRxState();
+      $('fskStatus').textContent = state.rxRunning ? 'RX dinlemede...' : 'RX kapalı.';
+    };
+    src.start();
+  }
+  $('btnPubMyPosFsk').addEventListener('click', () => {
+    if (!state.myPos) { toast('Önce konumunuzu ayarlayın.'); return; }
+    transmitFsk(0x01, encodePosPayload($('senderName').value.trim() || 'Web-1', state.myPos.lat, state.myPos.lon, Date.now()), 'Konum').catch(e => toast(e.message));
+  });
+  function sendObjectFsk(obj) {
+    try {
+      if (obj.kind === 'POI') transmitFsk(0x02, encodePoiPayload(obj), `POI ${obj.title}`);
+      else if (obj.kind === 'POLYGON') transmitFsk(0x03, encodeSectorPayload(obj), `Sektör ${obj.title}`);
+      else if (obj.kind === 'BEARING_ARROW') transmitFsk(0x04, encodeBearingPayload(obj), `Kerteriz ${obj.title}`);
+      else toast('4-FSK yalnızca POI, Sektör ve Kerteriz gönderir.');
+    } catch (e) { toast('4-FSK hata: ' + e.message); }
+  }
+  $('btnSendFskText').addEventListener('click', () => {
+    const txt = $('fskText').value.trim(); if (!txt) { toast('Mesaj yazın.'); return; }
+    const sb = packStr($('senderName').value.trim() || 'Web-1', 12), mb = packStr(txt, 140);
+    const out = new Uint8Array(1 + sb.length + 1 + mb.length);
+    out[0] = sb.length; out.set(sb, 1); out[1 + sb.length] = mb.length; out.set(mb, 2 + sb.length);
+    transmitFsk(0x05, out, 'Metin').catch(e => toast(e.message));
+  });
+
+  function resetRxState() {
+    state.rxHead = 0; state.rxTail = 0; state.hopCount = 0;
+    state.phaseBuf = [[], [], [], []]; state.rxState = 'IDLE';
+    state.frameFrac = 0; state.frameSyms = []; state.expectedSyms = 0;
+  }
+  function hamming16(a, b) { let x = (a ^ b) & 0xFFFF, c = 0; while (x) { c += x & 1; x >>= 1; } return c; }
+  function analyzeSymbol(buf, start, len, sr, freqs) {
+    const powers = [0, 0, 0, 0]; let total = 0, maxP = -1, maxIdx = 0;
+    const invLen = 1 / Math.max(1, len - 1);
+    for (let f = 0; f < 4; f++) {
+      const coeff = 2 * Math.cos((2 * Math.PI * freqs[f]) / sr); let s1 = 0, s2 = 0;
+      for (let i = 0; i < len; i++) {
+        const s0 = buf[start + i] * 0.5 * (1 - Math.cos(2 * Math.PI * i * invLen)) + coeff * s1 - s2;
+        s2 = s1; s1 = s0;
+      }
+      const p = Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2) / (len * len);
+      powers[f] = p; total += p; if (p > maxP) { maxP = p; maxIdx = f; }
+    }
+    return { powers, maxP, maxIdx, ratio: maxP / (total + 1e-12) };
+  }
+  function updateMeters(powers, maxIdx, active) {
+    for (let i = 0; i < 4; i++) {
+      $('mb' + i).style.height = Math.min(100, Math.max(2, Math.sqrt(powers[i]) * 900)) + '%';
+      $('m' + i).classList.toggle('hit', active && i === maxIdx);
+    }
+  }
+  function decodeSymbolsToBytes(syms, fecRep2) {
+    const dibits = [];
+    if (fecRep2) {
+      for (let i = 0; i + 1 < syms.length; i += 2) {
+        const a = syms[i], b = syms[i + 1];
+        dibits.push(a.sym === b.sym ? a.sym : (a.ratio >= b.ratio ? a.sym : b.sym));
+      }
+    } else for (const s of syms) dibits.push(s.sym);
+    const bytes = new Uint8Array(Math.floor(dibits.length / 4));
+    for (let i = 0; i < bytes.length; i++) bytes[i] = (dibits[i*4] << 6) | (dibits[i*4+1] << 4) | (dibits[i*4+2] << 2) | dibits[i*4+3];
+    return bytes;
+  }
+  function feedRxSamples(samples, sr) {
+    if (state.isTransmitting || Date.now() < state.txCooldownUntil) return;
+    if (state.rxTail + samples.length > state.rxBuf.length) {
+      if (state.rxHead > 0) { state.rxBuf.copyWithin(0, state.rxHead, state.rxTail); state.rxTail -= state.rxHead; state.rxHead = 0; }
+      if (state.rxTail + samples.length > state.rxBuf.length) {
+        const nb = new Float32Array(Math.max(state.rxBuf.length * 2, state.rxTail + samples.length + 4096));
+        nb.set(state.rxBuf.subarray(0, state.rxTail)); state.rxBuf = nb;
+      }
+    }
+    state.rxBuf.set(samples, state.rxTail); state.rxTail += samples.length;
+    const cfg = getFskCfg(), symLenFloat = sr * (cfg.symMs / 1000), symWin = Math.round(symLenFloat), hop = Math.max(1, Math.round(symLenFloat / 4));
+    while (true) {
+      if (state.rxState === 'IDLE') {
+        if (state.rxTail - state.rxHead < symWin) break;
+        const res = analyzeSymbol(state.rxBuf, state.rxHead, symWin, sr, cfg.freqs);
+        updateMeters(res.powers, res.maxIdx, res.maxP > cfg.minPower && res.ratio > 0.45);
+        const pBuf = state.phaseBuf[state.hopCount % 4];
+        pBuf.push(res.maxP > cfg.minPower && res.ratio > 0.42 ? { sym: res.maxIdx, ratio: res.ratio } : { sym: -1, ratio: 0 });
+        if (pBuf.length > 8) pBuf.shift();
+        let matched = false;
+        if (pBuf.length === 8 && pBuf.every(x => x.sym >= 0)) {
+          let word = 0, avgR = 0; for (let i = 0; i < 8; i++) { word = (word << 2) | pBuf[i].sym; avgR += pBuf[i].ratio; }
+          if (avgR / 8 >= 0.55 && hamming16(word, cfg.syncWord) <= 1) matched = true;
+        }
+        state.hopCount++;
+        if (matched) {
+          state.rxHead += symWin; state.rxState = 'FRAME'; state.frameFrac = 0; state.frameSyms = []; state.expectedSyms = 0;
+          state.phaseBuf = [[], [], [], []]; $('fskStatus').textContent = 'Sync yakalandı...';
+        } else state.rxHead += hop;
+      } else {
+        const step = Math.round(symLenFloat + state.frameFrac);
+        if (state.rxTail - state.rxHead < step) break;
+        const res = analyzeSymbol(state.rxBuf, state.rxHead, step, sr, cfg.freqs);
+        updateMeters(res.powers, res.maxIdx, true); state.frameSyms.push({ sym: res.maxIdx, ratio: res.ratio });
+        state.frameFrac = (symLenFloat + state.frameFrac) - step; state.rxHead += step;
+        const symsPerByte = cfg.fecRep2 ? 8 : 4;
+        if (state.expectedSyms === 0 && state.frameSyms.length === symsPerByte) {
+          const lenByte = decodeSymbolsToBytes(state.frameSyms, cfg.fecRep2)[0];
+          if (lenByte >= 1 && lenByte <= 220) state.expectedSyms = (1 + 1 + lenByte + 2) * symsPerByte;
+          else { log(`4-FSK geçersiz uzunluk (${lenByte}).`, 'WARN'); state.rxState = 'IDLE'; $('fskStatus').textContent = state.rxRunning ? 'RX dinlemede...' : 'RX kapalı.'; }
+        } else if (state.expectedSyms > 0 && state.frameSyms.length >= state.expectedSyms) {
+          const raw = decodeSymbolsToBytes(state.frameSyms.slice(0, state.expectedSyms), cfg.fecRep2);
+          const body = raw.slice(0, raw.length - 2), rxCrc = (raw[raw.length - 2] << 8) | raw[raw.length - 1], calcCrc = crc16Ccitt(body);
+          if (rxCrc === calcCrc) { try { decodePayload(body[1], body.slice(2)); } catch (e) { log('4-FSK ayrıştırma hatası: ' + e.message, 'ERR'); } }
+          else log(`4-FSK CRC hatası (rx=${rxCrc.toString(16)}, exp=${calcCrc.toString(16)})`, 'WARN');
+          state.rxState = 'IDLE'; $('fskStatus').textContent = state.rxRunning ? 'RX dinlemede...' : 'RX kapalı.';
+        }
+      }
+    }
+  }
+  $('btnRxStart').addEventListener('click', async () => {
+    if (state.rxRunning) return;
+    try {
+      const ctx = await ensureAudioCtx();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      state.micStream = stream; state.micSource = ctx.createMediaStreamSource(stream);
+      state.scriptNode = ctx.createScriptProcessor(2048, 1, 1);
+      const mute = ctx.createGain(); mute.gain.value = 0;
+      state.scriptNode.onaudioprocess = ev => feedRxSamples(ev.inputBuffer.getChannelData(0), ctx.sampleRate);
+      state.micSource.connect(state.scriptNode); state.scriptNode.connect(mute); mute.connect(ctx.destination);
+      resetRxState(); state.rxRunning = true;
+      $('fskBadge').textContent = 'RX: Açık'; $('fskBadge').className = 'pill ok';
+      $('fskStatus').textContent = `RX dinlemede (${ctx.sampleRate} Hz)...`;
+      log(`4-FSK mikrofon RX başlatıldı (${ctx.sampleRate} Hz).`);
+    } catch (e) {
+      toast('Mikrofon açılamadı: ' + e.message); log('Mikrofon hatası: ' + e.message, 'ERR');
+    }
+  });
+  $('btnRxStop').addEventListener('click', () => {
+    if (state.scriptNode) { state.scriptNode.disconnect(); state.scriptNode = null; }
+    if (state.micSource) { state.micSource.disconnect(); state.micSource = null; }
+    if (state.micStream) { state.micStream.getTracks().forEach(t => t.stop()); state.micStream = null; }
+    state.rxRunning = false; $('fskBadge').textContent = 'RX: Kapalı'; $('fskBadge').className = 'pill';
+    $('fskStatus').textContent = 'RX kapalı.'; log('4-FSK mikrofon RX durduruldu.');
+  });
+  $('btnLoopbackTest').addEventListener('click', () => {
+    const cfg = getFskCfg(), sb = packStr($('senderName').value.trim() || 'Web-1', 12), mb = packStr($('fskText').value.trim() || 'SAR TEST 123', 120);
+    const out = new Uint8Array(1 + sb.length + 1 + mb.length);
+    out[0] = sb.length; out.set(sb, 1); out[1 + sb.length] = mb.length; out.set(mb, 2 + sb.length);
+    const pcm = modulatePcm(buildSymbolsForFrame(0x05, out, cfg).syms, 48000, cfg);
+    const wasTx = state.isTransmitting; state.isTransmitting = false; state.txCooldownUntil = 0; resetRxState();
+    for (let i = 0; i < pcm.length; i += 1024) feedRxSamples(pcm.subarray(i, Math.min(pcm.length, i + 1024)), 48000);
+    state.isTransmitting = wasTx;
+  });
+})();
+</script>
+</body>
+</html>
