@@ -330,6 +330,94 @@
     }
     code { color: #93c5fd; font-size: 10.5px; }
 
+    /* Map Scale Bar (bottom-left, up to 25% of map width) */
+    #mapScale {
+      position: absolute; bottom: 14px; left: 14px; z-index: 805;
+      pointer-events: none; user-select: none;
+      display: flex; flex-direction: column; align-items: flex-start;
+    }
+    #msLabels {
+      position: relative; display: flex; justify-content: space-between; align-items: flex-end;
+      min-width: 24px; margin-bottom: 3px;
+      color: #ffffff; font-size: 13px; font-weight: 700; line-height: 1.05;
+      text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 6px rgba(0,0,0,.95);
+      white-space: nowrap;
+    }
+    #msMid {
+      position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+    }
+    #msBar {
+      position: relative; height: 9px; min-width: 24px;
+      border-bottom: 4px solid #ffffff;
+      border-left: 3px solid #ffffff;
+      border-right: 3px solid #ffffff;
+      filter: drop-shadow(0 0 2px rgba(0,0,0,.95)) drop-shadow(0 1px 2px rgba(0,0,0,.95));
+      box-sizing: border-box;
+    }
+    #msTickMid {
+      display: none; position: absolute; left: 50%; bottom: 0;
+      width: 2px; height: 6px; background: #ffffff; transform: translateX(-50%);
+    }
+
+    /* Quick Measure & Bearing buttons stacked right under Leaflet +/- */
+    .sar-quick-tools {
+      margin-top: 8px !important; margin-left: 10px !important;
+      display: flex; flex-direction: column; gap: 5px; align-items: flex-start;
+      clear: both;
+    }
+    .map-tool-btn {
+      background: rgba(24, 32, 42, .95); color: var(--text);
+      border: 1px solid #475569; border-radius: 4px;
+      padding: 6px 9px; font-size: 11.5px; font-weight: 700; line-height: 1.2;
+      cursor: pointer; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,.5);
+    }
+    .map-tool-btn:hover { background: #2d3e54; border-color: #94a3b8; }
+    .map-tool-btn.active-mode {
+      background: #86198f; border-color: #ff00ff; color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(255,0,255,.55), 0 2px 8px rgba(0,0,0,.55);
+    }
+    #map.map-crosshair { cursor: crosshair !important; }
+    #map.map-crosshair .leaflet-interactive { cursor: crosshair !important; }
+
+    /* Floating Measurement Panels */
+    .measure-panel {
+      display: none; position: absolute; bottom: 54px; left: 14px; z-index: 845;
+      min-width: 220px; max-width: calc(100% - 28px);
+      background: rgba(15, 20, 27, .96); border: 1.5px solid #ff00ff; border-radius: 5px;
+      padding: 8px 10px; box-shadow: 0 6px 20px rgba(0,0,0,.6);
+      font-size: 12px; color: var(--text);
+    }
+    .measure-panel.open { display: block; }
+    .mp-title {
+      font-size: 11.5px; font-weight: 700; color: #f5d0fe;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      margin-bottom: 4px;
+    }
+    .mp-val {
+      font-size: 13px; color: #ffffff; margin-bottom: 2px; line-height: 1.35;
+    }
+    .mp-val b { color: #ff77ff; }
+    .mp-hint { font-size: 11px; color: var(--muted); margin-bottom: 6px; line-height: 1.3; }
+    .mp-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mp-btns button { flex: 1; min-width: 64px; }
+    .measure-label {
+      background: rgba(15, 20, 27, 0.94); color: #ff88ff;
+      border: 1.5px solid #ff00ff; border-radius: 3px;
+      padding: 2px 7px; font-size: 12px; font-weight: 700; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,.65);
+    }
+    .leaflet-tooltip-top.measure-label::before { border-top-color: #ff00ff; }
+    .leaflet-tooltip-bottom.measure-label::before { border-bottom-color: #ff00ff; }
+    .sar-mb-arrow { background: transparent; border: none; pointer-events: none; }
+
+    /* User box relative distance & bearing */
+    .user-rel {
+      font-size: 11px; color: #cbd5e1; margin-top: 3px; line-height: 1.35;
+    }
+    .user-rel b { color: #7dd3fc; }
+    .user-rel.muted { color: var(--muted); font-style: italic; }
+
     /* Mobile / Narrow Phone Portrait */
     @media (max-width: 768px) {
       #sidebar {
@@ -349,6 +437,9 @@
       input, select, textarea { font-size: 16px; }
       button { min-height: 36px; }
       button.sm { min-height: 30px; padding: 4px 8px; }
+      button.map-tool-btn { min-height: 32px; padding: 5px 8px; font-size: 11px; }
+      .measure-panel { bottom: 52px; left: 10px; max-width: calc(100% - 20px); }
+      body.measure-open #geofenceBanner { bottom: 162px; }
       .tab { padding: 10px 4px; font-size: 11.5px; }
     }
   </style>
@@ -625,6 +716,42 @@
     <button id="btnGfBannerStop" class="sm danger">Durdur</button>
   </div>
 
+  <!-- BOTTOM-LEFT: MAP SCALE BAR (<=25% of map width) -->
+  <div id="mapScale" aria-label="Harita ölçeği">
+    <div id="msLabels">
+      <span id="msZero">0</span>
+      <span id="msMid"></span>
+      <span id="msMax">—</span>
+    </div>
+    <div id="msBar">
+      <span id="msTickMid"></span>
+    </div>
+  </div>
+
+  <!-- MEASURE DISTANCE PANEL -->
+  <div id="measurePanel" class="measure-panel" role="region" aria-label="Mesafe ölçüm aracı">
+    <div class="mp-title"><span>Mesafe Ölçümü</span><span id="measurePtCount" style="color:var(--muted);font-weight:600;">0 nokta</span></div>
+    <div class="mp-val">Toplam: <b id="measureTotalVal">0 m</b></div>
+    <div class="mp-hint" id="measureHint">Haritadan başlangıç noktasını seçin.</div>
+    <div class="mp-btns">
+      <button type="button" id="btnMeasureUndo" class="sm" disabled>Geri Al</button>
+      <button type="button" id="btnMeasureReset" class="sm warn">Sıfırla</button>
+      <button type="button" id="btnMeasureClose" class="sm danger">Kapat</button>
+    </div>
+  </div>
+
+  <!-- BEARING MEASURE PANEL -->
+  <div id="bearingMeasurePanel" class="measure-panel" role="region" aria-label="Kerteriz alma aracı">
+    <div class="mp-title"><span>Kerteriz Al</span><span id="mbPtCount" style="color:var(--muted);font-weight:600;">0 / 2 nokta</span></div>
+    <div class="mp-val">Kuş Uçuşu: <b id="mbDistVal">—</b></div>
+    <div class="mp-val">Kerteriz (1→2): <b id="mbBrgVal">—</b></div>
+    <div class="mp-hint" id="mbHint">İlk noktaya tıklayın.</div>
+    <div class="mp-btns">
+      <button type="button" id="btnMbReset" class="sm warn">Sıfırla</button>
+      <button type="button" id="btnMbClose" class="sm danger">Kapat</button>
+    </div>
+  </div>
+
   <!-- RIGHT-TOP: SECTORS PANEL -->
   <div id="sectorsPanel">
     <div class="sp-head">
@@ -845,6 +972,9 @@
     draftSectorPts: [],
     draftLinePts: [],
     draftBearingStart: null,
+    measurePts: [],
+    mbStart: null,
+    mbEnd: null,
     pendingDialog: null,
     selectedIconKey: 'CUSTOM',
     currentLayerId: 'esri_world_imagery',
@@ -855,6 +985,7 @@
       users: L.layerGroup(),
       objects: L.layerGroup(),
       draft: L.layerGroup(),
+      measure: L.layerGroup(),
       me: L.layerGroup()
     },
     // Location watch & Geofence (GeofenceForegroundService_2.kt parity)
@@ -1080,7 +1211,22 @@
   const map = L.map('map', { center: [41.0082, 28.9784], zoom: 12 });
   Object.values(state.layers).forEach(g => g.addTo(map));
 
-  ['btnLayers', 'btnMenuMobile', 'sectorsPanel', 'layersModal', 'geofenceBanner'].forEach(id => {
+  const QuickToolsControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'sar-quick-tools leaflet-control');
+      container.id = 'mapQuickTools';
+      container.innerHTML =
+        '<button type="button" id="btnQuickMeasure" class="map-tool-btn" title="Harita üzerinde çok noktalı mesafe ölç">Mesafe Ölç</button>' +
+        '<button type="button" id="btnQuickBearing" class="map-tool-btn" title="İki nokta arası kuş uçuşu mesafe ve kerteriz al">Kerteriz Al</button>';
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.disableScrollPropagation(container);
+      return container;
+    }
+  });
+  new QuickToolsControl().addTo(map);
+
+  ['btnLayers', 'btnMenuMobile', 'sectorsPanel', 'layersModal', 'geofenceBanner', 'measurePanel', 'bearingMeasurePanel'].forEach(id => {
     const el = $(id);
     L.DomEvent.disableClickPropagation(el);
     L.DomEvent.disableScrollPropagation(el);
@@ -1225,6 +1371,66 @@
   function fmtDist(m) {
     return m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.round(m) + ' m';
   }
+  const COMPASS_DIRS_TR = ['K', 'KKD', 'KD', 'DKD', 'D', 'DGD', 'GD', 'GGD', 'G', 'GGB', 'GB', 'BGB', 'B', 'BKB', 'KB', 'KKB'];
+  function compassDir(deg) {
+    if (!Number.isFinite(Number(deg))) return '';
+    const d = ((Number(deg) % 360) + 360) % 360;
+    return COMPASS_DIRS_TR[Math.round(d / 22.5) % 16];
+  }
+  function fmtBearing(deg) {
+    if (!Number.isFinite(Number(deg))) return '—';
+    const d = ((Number(deg) % 360) + 360) % 360;
+    const rounded = (Math.round(d * 10) / 10) % 360;
+    return rounded.toFixed(1).padStart(5, '0') + '°';
+  }
+  function toEpochMs(ts) {
+    const n = Number(ts);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return n < 1e11 ? Math.round(n * 1000) : Math.round(n);
+  }
+  function fmtMinutesAgo(ts) {
+    const tsMs = toEpochMs(ts);
+    if (tsMs === null) return 'zaman bilinmiyor';
+    const diffMs = Date.now() - tsMs;
+    if (diffMs < 60000) return '0 dk. önce';
+    return `${Math.floor(diffMs / 60000)} dk. önce`;
+  }
+  function pickNiceScaleDist(maxMeters) {
+    if (!Number.isFinite(maxMeters) || maxMeters <= 0) return null;
+    const pow = Math.pow(10, Math.floor(Math.log10(maxMeters)));
+    for (const c of [10, 5, 2.5, 2, 1]) {
+      const val = c * pow;
+      if (val <= maxMeters) return val;
+    }
+    return pow;
+  }
+  function fmtScaleDist(m) {
+    if (m >= 1000) {
+      const km = m / 1000;
+      return (Math.abs(km - Math.round(km)) < 1e-6 ? Math.round(km) : Number(km.toFixed(2))) + ' km';
+    }
+    return (Math.abs(m - Math.round(m)) < 1e-6 ? Math.round(m) : Number(m.toFixed(1))) + ' m';
+  }
+  function updateMapScale() {
+    const size = map.getSize();
+    if (!size || size.x <= 0 || size.y <= 0) return;
+    const maxPx = size.x * 0.25;
+    if (maxPx < 24) return;
+    const y = size.y / 2;
+    const maxMeters = map.distance(map.containerPointToLatLng([0, y]), map.containerPointToLatLng([maxPx, y]));
+    const niceMeters = pickNiceScaleDist(maxMeters);
+    if (!niceMeters || !Number.isFinite(maxMeters) || maxMeters <= 0) return;
+    const barPx = Math.max(24, Math.min(Math.floor(maxPx), Math.round((niceMeters / maxMeters) * maxPx)));
+    $('msBar').style.width = barPx + 'px';
+    $('msLabels').style.width = barPx + 'px';
+    $('msZero').textContent = '0';
+    $('msMax').textContent = fmtScaleDist(niceMeters);
+    const showMid = barPx >= 115 && niceMeters >= 2;
+    $('msMid').textContent = showMid ? fmtScaleDist(niceMeters / 2) : '';
+    $('msTickMid').style.display = showMid ? 'block' : 'none';
+  }
+  map.on('zoomend moveend resize', updateMapScale);
+  setTimeout(updateMapScale, 80);
   function pointInPolygon(lat, lon, pts) {
     let inside = false;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -1361,18 +1567,126 @@
   });
 
   // ---------------- DRAW MODE ----------------
+  function calcMeasureTotal(pts) {
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) {
+      total += calcDistance(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+    }
+    return total;
+  }
+  function renderMeasureTool() {
+    state.layers.measure.clearLayers();
+    const pts = state.measurePts;
+    const total = calcMeasureTotal(pts);
+    $('measurePtCount').textContent = `${pts.length} nokta`;
+    $('measureTotalVal').textContent = fmtDist(total);
+    $('btnMeasureUndo').disabled = pts.length === 0;
+    if (pts.length === 0) {
+      $('measureHint').textContent = 'Haritadan başlangıç noktasını seçin.';
+      return;
+    }
+    if (pts.length === 1) {
+      $('measureHint').textContent = 'Sonraki noktaya tıklayarak ölçümü uzatın.';
+    } else {
+      $('measureHint').textContent = 'Her yeni nokta toplam mesafeye eklenir.';
+      L.polyline(pts, {
+        color: '#ff00ff', weight: 3.5, opacity: 0.95, interactive: false
+      }).addTo(state.layers.measure);
+    }
+    pts.forEach((p, idx) => {
+      const m = L.circleMarker(p, {
+        radius: idx === 0 || idx === pts.length - 1 ? 6 : 4.5,
+        color: '#ffffff', weight: 2, fillColor: '#ff00ff', fillOpacity: 1,
+        interactive: false
+      });
+      if (pts.length >= 2 && idx === pts.length - 1) {
+        m.bindTooltip(`Toplam: ${fmtDist(total)}`, {
+          permanent: true, direction: 'top', offset: [0, -10], className: 'measure-label'
+        });
+      }
+      m.addTo(state.layers.measure);
+    });
+  }
+  function renderBearingMeasureTool() {
+    state.layers.measure.clearLayers();
+    const p1 = state.mbStart;
+    const p2 = state.mbEnd;
+    if (!p1) {
+      $('mbPtCount').textContent = '0 / 2 nokta';
+      $('mbDistVal').textContent = '—';
+      $('mbBrgVal').textContent = '—';
+      $('mbHint').textContent = 'İlk noktaya tıklayın.';
+      return;
+    }
+    L.circleMarker(p1, {
+      radius: 6, color: '#ffffff', weight: 2, fillColor: '#ff00ff', fillOpacity: 1,
+      interactive: false
+    }).addTo(state.layers.measure);
+    if (!p2) {
+      $('mbPtCount').textContent = '1 / 2 nokta';
+      $('mbDistVal').textContent = '—';
+      $('mbBrgVal').textContent = '—';
+      $('mbHint').textContent = 'İkinci noktaya tıklayın.';
+      return;
+    }
+    const dist = calcDistance(p1[0], p1[1], p2[0], p2[1]);
+    const brg = calcBearing(p1[0], p1[1], p2[0], p2[1]);
+    const dir = compassDir(brg);
+    const brgTxt = fmtBearing(brg);
+    $('mbPtCount').textContent = '2 / 2 nokta';
+    $('mbDistVal').textContent = fmtDist(dist);
+    $('mbBrgVal').textContent = dist < 0.5 ? '—' : `${brgTxt} (${dir})`;
+    $('mbHint').textContent = 'Yeni ölçüm için haritaya veya Sıfırla tuşuna basın.';
+
+    const line = L.polyline([p1, p2], {
+      color: '#ff00ff', weight: 3.5, opacity: 0.95, interactive: false
+    });
+    const labelText = dist < 0.5 ? fmtDist(dist) : `${fmtDist(dist)} · ${brgTxt} (${dir})`;
+    line.bindTooltip(labelText, {
+      permanent: true, direction: 'top', offset: [0, -6], className: 'measure-label'
+    });
+    line.addTo(state.layers.measure);
+
+    if (dist >= 0.5) {
+      const arrowIcon = L.divIcon({
+        className: 'sar-mb-arrow',
+        iconSize: [20, 20],
+        iconAnchor: [10, 10],
+        html: `<svg width="20" height="20" viewBox="0 0 20 20" style="transform:rotate(${brg.toFixed(1)}deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.9));"><polygon points="10,2 17,17 10,13.5 3,17" fill="#ff00ff" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg>`
+      });
+      L.marker(p2, { icon: arrowIcon, interactive: false }).addTo(state.layers.measure);
+    } else {
+      L.circleMarker(p2, {
+        radius: 6, color: '#ffffff', weight: 2, fillColor: '#ff00ff', fillOpacity: 1,
+        interactive: false
+      }).addTo(state.layers.measure);
+    }
+  }
+
   function setMode(m) {
     state.mode = m;
     state.draftSectorPts = [];
     state.draftLinePts = [];
     state.draftBearingStart = null;
+    state.measurePts = [];
+    state.mbStart = null;
+    state.mbEnd = null;
     state.layers.draft.clearLayers();
+    state.layers.measure.clearLayers();
     $('sectorActions').style.display = m === 'sector' ? 'block' : 'none';
     $('lineActions').style.display = m === 'line' ? 'block' : 'none';
     $('bearingActions').style.display = m === 'bearing' ? 'block' : 'none';
+    $('measurePanel').classList.toggle('open', m === 'measure');
+    $('bearingMeasurePanel').classList.toggle('open', m === 'measure_bearing');
+    document.body.classList.toggle('measure-open', m === 'measure' || m === 'measure_bearing');
+    $('map').classList.toggle('map-crosshair', m === 'measure' || m === 'measure_bearing');
     const mapBtn = { view:'btnModeView', poi:'btnModePoi', sector:'btnModeSector', line:'btnModeLine', bearing:'btnModeBearing', mypos:'btnModeMyPos' };
     Object.values(mapBtn).forEach(id => $(id).classList.remove('active-mode'));
     if (mapBtn[m]) $(mapBtn[m]).classList.add('active-mode');
+    $('btnQuickMeasure').classList.toggle('active-mode', m === 'measure');
+    $('btnQuickBearing').classList.toggle('active-mode', m === 'measure_bearing');
+    if (m === 'measure') renderMeasureTool();
+    if (m === 'measure_bearing') renderBearingMeasureTool();
     const banners = {
       poi: 'Haritada POI noktasını seçin',
       sector: 'Sektör köşelerini tıklayın, bitince "Sektörü Bitir"',
@@ -1393,6 +1707,26 @@
   $('btnCancelDraw').addEventListener('click', () => setMode('view'));
   $('btnCancelLine').addEventListener('click', () => setMode('view'));
   $('btnCancelBearing').addEventListener('click', () => setMode('view'));
+
+  $('btnQuickMeasure').addEventListener('click', () => setMode(state.mode === 'measure' ? 'view' : 'measure'));
+  $('btnQuickBearing').addEventListener('click', () => setMode(state.mode === 'measure_bearing' ? 'view' : 'measure_bearing'));
+  $('btnMeasureUndo').addEventListener('click', () => {
+    if (state.measurePts.length > 0) {
+      state.measurePts.pop();
+      renderMeasureTool();
+    }
+  });
+  $('btnMeasureReset').addEventListener('click', () => {
+    state.measurePts = [];
+    renderMeasureTool();
+  });
+  $('btnMeasureClose').addEventListener('click', () => setMode('view'));
+  $('btnMbReset').addEventListener('click', () => {
+    state.mbStart = null;
+    state.mbEnd = null;
+    renderBearingMeasureTool();
+  });
+  $('btnMbClose').addEventListener('click', () => setMode('view'));
 
   function appendTrackPoint(track, lat, lon, ts) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
@@ -1428,6 +1762,7 @@
       .addTo(state.layers.me);
     if (centerMap) map.setView([lat, lon], Math.max(map.getZoom(), 14));
     if (state.geofence.armedId) evaluateGeofence();
+    refreshUserAgesAndPopups();
   }
 
   $('btnMyGps').addEventListener('click', () => {
@@ -1619,6 +1954,21 @@
     const { lat, lng } = e.latlng;
     const sender = $('senderName').value.trim() || 'Web-1';
 
+    if (state.mode === 'measure') {
+      state.measurePts.push([lat, lng]);
+      renderMeasureTool();
+      return;
+    }
+    if (state.mode === 'measure_bearing') {
+      if (!state.mbStart || state.mbEnd) {
+        state.mbStart = [lat, lng];
+        state.mbEnd = null;
+      } else {
+        state.mbEnd = [lat, lng];
+      }
+      renderBearingMeasureTool();
+      return;
+    }
     if (state.mode === 'mypos') { setMyPos(lat, lng, false); setMode('view'); return; }
     if (state.mode === 'poi') {
       const obj = {
@@ -1845,19 +2195,79 @@
         .addTo(state.layers.tracks);
     }
   }
+  function buildUserRelHtml(u) {
+    if (!state.myPos || !Number.isFinite(state.myPos.lat) || !Number.isFinite(state.myPos.lon)) {
+      return '<div class="user-rel muted">Kuş uçuşu / Kerteriz: Kendi konumunuz ayarlanmadı</div>';
+    }
+    const dist = calcDistance(state.myPos.lat, state.myPos.lon, u.lat, u.lon);
+    if (dist < 0.5) {
+      return '<div class="user-rel">Uzaklık: <b>0 m</b> · Kerteriz: <b>—</b></div>';
+    }
+    const brg = calcBearing(state.myPos.lat, state.myPos.lon, u.lat, u.lon);
+    return `<div class="user-rel">Uzaklık: <b>${fmtDist(dist)}</b> · Kerteriz: <b>${fmtBearing(brg)} (${compassDir(brg)})</b></div>`;
+  }
+  function buildUserPopupHtml(u) {
+    const tsMs = toEpochMs(u.ts);
+    const exactTime = tsMs ? new Date(tsMs).toLocaleString('tr-TR') : '';
+    let relLine = '';
+    if (state.myPos && Number.isFinite(state.myPos.lat) && Number.isFinite(state.myPos.lon)) {
+      const dist = calcDistance(state.myPos.lat, state.myPos.lon, u.lat, u.lon);
+      if (dist < 0.5) relLine = '<br>Uzaklık: <b>0 m</b> · Kerteriz: <b>—</b>';
+      else {
+        const brg = calcBearing(state.myPos.lat, state.myPos.lon, u.lat, u.lon);
+        relLine = `<br>Uzaklık: <b>${fmtDist(dist)}</b> · Kerteriz: <b>${fmtBearing(brg)} (${compassDir(brg)})</b>`;
+      }
+    }
+    return `<b>${esc(u.sender)}</b> <span class="src-badge src-${u.src}">${u.src}</span><br>${u.lat.toFixed(6)}, ${u.lon.toFixed(6)}<br><span title="${esc(exactTime)}">${fmtMinutesAgo(u.ts)}</span>${relLine}<br>İz noktası: ${u.track.length}`;
+  }
+  function renderUserList() {
+    $('userCount').textContent = state.users.size;
+    $('userList').innerHTML = state.users.size === 0 ? 'Henüz kullanıcı konumu yok.' :
+      [...state.users.values()].map(u => {
+        const tsMs = toEpochMs(u.ts);
+        const exactTime = tsMs ? new Date(tsMs).toLocaleString('tr-TR') : '';
+        return `
+        <div class="item">
+          <div class="item-head">
+            <span style="display:flex;align-items:center;gap:6px;"><span style="width:9px;height:9px;border-radius:2px;background:${u.color};display:inline-block;"></span><b>${esc(u.sender)}</b></span>
+            <span class="src-badge src-${u.src}">${u.src}</span>
+          </div>
+          <div class="hint">${u.lat.toFixed(5)}, ${u.lon.toFixed(5)} · <span title="${esc(exactTime)}">${fmtMinutesAgo(u.ts)}</span> · ${u.track.length} nokta</div>
+          ${buildUserRelHtml(u)}
+          <div class="item-actions">
+            <button class="sm" data-uact="zoom" data-sender="${esc(u.sender)}">Git</button>
+            <button class="sm" data-uact="gpx" data-sender="${esc(u.sender)}">.gpx</button>
+            <button class="sm" data-uact="cleartrack" data-sender="${esc(u.sender)}">İz Sil</button>
+          </div>
+        </div>`;
+      }).join('');
+  }
+  function refreshUserAgesAndPopups() {
+    if (state.users.size === 0) return;
+    renderUserList();
+    for (const u of state.users.values()) {
+      if (u.marker && u.marker.isPopupOpen && u.marker.isPopupOpen()) {
+        u.marker.setPopupContent(buildUserPopupHtml(u));
+      }
+    }
+  }
+  setInterval(refreshUserAgesAndPopups, 30000);
+
   function upsertUserPos(sender, lat, lon, ts, src) {
     if (!sender || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const safeTs = toEpochMs(ts) ?? Date.now();
     const prev = state.users.get(sender);
     const track = prev ? prev.track : [];
     const color = prev ? prev.color : pickUserColor(sender, src);
     const markerFill = src === 'FSK' ? '#a855f7' : color;
-    appendTrackPoint(track, lat, lon, ts);
+    appendTrackPoint(track, lat, lon, safeTs);
     if (prev?.marker) state.layers.users.removeLayer(prev.marker);
     const marker = L.circleMarker([lat, lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: markerFill, fillOpacity: 0.95 })
-      .bindTooltip(`${esc(sender)} [${src}]`, { permanent: true, direction: 'top', offset: [0,-8], className: 'user-label' })
-      .bindPopup(`<b>${esc(sender)}</b> <span class="src-badge src-${src}">${src}</span><br>${lat.toFixed(6)}, ${lon.toFixed(6)}<br>${new Date(ts).toLocaleTimeString('tr-TR')}<br>İz noktası: ${track.length}`);
+      .bindTooltip(`${esc(sender)} [${src}]`, { permanent: true, direction: 'top', offset: [0,-8], className: 'user-label' });
+    const u = { sender, lat, lon, ts: safeTs, src, color, marker, track, trackLine: prev?.trackLine || null };
+    marker.bindPopup(() => buildUserPopupHtml(u));
+    marker.on('popupopen', () => marker.setPopupContent(buildUserPopupHtml(u)));
     marker.addTo(state.layers.users);
-    const u = { sender, lat, lon, ts, src, color, marker, track, trackLine: prev?.trackLine || null };
     renderUserTrack(u);
     state.users.set(sender, u);
     renderLists();
@@ -1867,26 +2277,12 @@
     const sectors = allObjs.filter(o => o.kind === 'POLYGON');
     const nonSectors = allObjs.filter(o => o.kind !== 'POLYGON');
 
-    $('userCount').textContent = state.users.size;
     $('objCount').textContent = nonSectors.length;
     $('sectorCount').textContent = sectors.length;
     $('gpxTrackCount').textContent = state.gpxTracks.size;
     $('gpxTracksCard').style.display = state.gpxTracks.size > 0 ? 'block' : 'none';
 
-    $('userList').innerHTML = state.users.size === 0 ? 'Henüz kullanıcı konumu yok.' :
-      [...state.users.values()].map(u => `
-        <div class="item">
-          <div class="item-head">
-            <span style="display:flex;align-items:center;gap:6px;"><span style="width:9px;height:9px;border-radius:2px;background:${u.color};display:inline-block;"></span><b>${esc(u.sender)}</b></span>
-            <span class="src-badge src-${u.src}">${u.src}</span>
-          </div>
-          <div class="hint">${u.lat.toFixed(5)}, ${u.lon.toFixed(5)} · ${new Date(u.ts).toLocaleTimeString('tr-TR')} · ${u.track.length} nokta</div>
-          <div class="item-actions">
-            <button class="sm" data-uact="zoom" data-sender="${esc(u.sender)}">Git</button>
-            <button class="sm" data-uact="gpx" data-sender="${esc(u.sender)}">.gpx</button>
-            <button class="sm" data-uact="cleartrack" data-sender="${esc(u.sender)}">İz Sil</button>
-          </div>
-        </div>`).join('');
+    renderUserList();
 
     $('gpxTrackList').innerHTML = [...state.gpxTracks.values()].map(t => `
       <div class="item">
@@ -3253,6 +3649,9 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && state.rxRunning) {
       stopMicRx('Sekme/ekran arka plana geçti (pil tasarrufu).');
+    } else if (document.visibilityState === 'visible') {
+      refreshUserAgesAndPopups();
+      updateMapScale();
     }
     syncWakeLock();
   });
