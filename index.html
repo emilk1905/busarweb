@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SAR MAP Web (MQTT + 4-FSK APK v1)</title>
+  <title>SAR MAP Web (MQTT + 4-FSK / 2-FSK APK v1)</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
@@ -178,6 +178,31 @@
       0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,.65), 0 6px 20px rgba(0,0,0,.55); }
       50% { box-shadow: 0 0 0 8px rgba(239,68,68,0), 0 6px 20px rgba(0,0,0,.55); }
     }
+    #remoteAlertBanner {
+      position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 860;
+      display: none; flex-direction: column; gap: 6px; width: 340px; max-width: calc(100% - 24px);
+      padding: 10px 12px; border-radius: 6px; border: 1px solid var(--warn);
+      background: rgba(15, 20, 27, 0.96); box-shadow: 0 10px 28px rgba(0,0,0,.65);
+      font-size: 12px; color: var(--text);
+    }
+    #remoteAlertBanner.open { display: flex; }
+    #remoteAlertBanner.sev-INFO { border-color: var(--accent); background: rgba(15, 23, 42, 0.96); }
+    #remoteAlertBanner.sev-WARNING { border-color: var(--warn); background: rgba(69, 26, 3, 0.96); }
+    #remoteAlertBanner.sev-CRITICAL {
+      border-color: var(--err); background: rgba(127, 29, 29, 0.96);
+      animation: gfPulse 1.1s ease-in-out infinite;
+    }
+    .ra-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .ra-sev { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 3px; letter-spacing: .3px; }
+    .ra-sev.INFO { background: #1d4ed8; color: #dbeafe; }
+    .ra-sev.WARNING { background: #d97706; color: #fef3c7; }
+    .ra-sev.CRITICAL { background: #dc2626; color: #fee2e2; }
+    .ra-msg { font-size: 12.5px; font-weight: 600; line-height: 1.35; word-break: break-word; }
+    .ra-actions { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .ack-item { background: #0b0f14; border: 1px solid var(--border); border-radius: 3px; padding: 5px 7px; margin-top: 4px; font-size: 11px; }
+    .ack-item .ack-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .ack-tag { background: #14532d; color: #bbf7d0; border-radius: 3px; padding: 1px 5px; font-size: 10px; }
+    .alert-rx-passive { background: #0b0f14; border: 1px solid var(--border); border-radius: 3px; padding: 4px 6px; margin-top: 4px; font-size: 10.5px; color: var(--muted); }
 
     /* Mini Object Create/Edit Dialog */
     #objDialogBackdrop {
@@ -298,6 +323,7 @@
     .src-IMPORT { background: #0f766e; color: #ccfbf1; }
 
     .meter-wrap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+    .meter-wrap-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
     .meter {
       background: #0b0f14; border: 1px solid var(--border); border-radius: 3px;
       height: 54px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
@@ -305,6 +331,15 @@
     }
     .meter-bar { width: 100%; background: var(--accent); border-radius: 2px; height: 2%; transition: height .05s linear; }
     .meter.hit .meter-bar { background: var(--ok); }
+    .meter.fsk2 .meter-bar { background: #a855f7; }
+    .meter.fsk2.hit .meter-bar { background: var(--ok); }
+    .mode-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .mode-toggle button.active { background: #7e22ce; border-color: #a855f7; color: #fff; font-weight: 600; }
+    .fsk-rx-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 6px; }
+    .fsk-rx-row .chk-row { margin: 0; padding: 6px 8px; background: #0b0f14; border: 1px solid var(--border); border-radius: 3px; font-size: 11.5px; }
+    .fsk-status-pair { display: grid; grid-template-columns: 1fr; gap: 3px; margin-top: 6px; }
+    .fsk-status-line { font-size: 11px; color: var(--muted); background: #0b0f14; border: 1px solid var(--border); border-radius: 3px; padding: 4px 7px; }
+    .fsk-status-line b { color: var(--text); }
 
     .log {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
@@ -442,6 +477,108 @@
       body.measure-open #geofenceBanner { bottom: 162px; }
       .tab { padding: 10px 4px; font-size: 11.5px; }
     }
+  
+  .qm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }
+  .qm-btn { font-size: 11px; padding: 6px 5px; line-height: 1.2; text-align: left; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a; cursor: pointer; }
+  .qm-btn:hover { background: #e2e8f0; }
+  .qm-btn .qm-id { font-weight: 700; color: #475569; margin-right: 4px; }
+  .qm-btn.urgent { grid-column: 1 / -1; background: #fee2e2; border-color: #dc2626; color: #991b1b; font-weight: 700; text-align: center; }
+  .qm-btn.urgent:hover { background: #fecaca; }
+  .qm-cd { display: none; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; font-size: 12px; }
+  .qm-cd.show { display: flex; }
+  .qm-item { padding: 5px 6px; border-radius: 6px; background: #f1f5f9; border-left: 3px solid #2563eb; margin-top: 4px; font-size: 11.5px; color: #0f172a; }
+  .qm-item.urgent { background: #fef2f2; border-left-color: #dc2626; color: #7f1d1d; font-weight: 600; }
+  .qm-badge { display: inline-block; padding: 1px 4px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #0f172a; color: #fff; margin-right: 4px; }
+  .qm-badge.mqtt { background: #0369a1; }
+  .qm-badge.fsk { background: #7c3aed; }
+
+  /* === SAR Nav: Target Pulse, GoTo Bar, SVG Compass === */
+  .sar-target-pulse-wrap { background: transparent !important; border: none !important; pointer-events: none !important; }
+  .sar-target-pulse {
+    position: relative; width: 72px; height: 72px;
+    pointer-events: none;
+  }
+  .sar-target-pulse svg {
+    width: 72px; height: 72px; display: block;
+    animation: sarTargetShrink 2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transform-origin: center center;
+  }
+  @keyframes sarTargetShrink {
+    0%   { transform: scale(1.15); opacity: 1; }
+    65%  { transform: scale(0.32); opacity: 0.95; }
+    100% { transform: scale(0.18); opacity: 0; }
+  }
+
+  #goToBar {
+    display: none; position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    z-index: 860; max-width: calc(100% - 24px); min-width: 240px;
+    background: rgba(15, 23, 42, 0.95); color: #f8fafc;
+    border: 2px solid #facc15; border-radius: 8px;
+    padding: 7px 10px; box-shadow: 0 6px 22px rgba(0,0,0,0.65);
+    font-size: 12px; align-items: center; gap: 10px;
+    pointer-events: auto;
+  }
+  #goToBar.open { display: flex; flex-wrap: nowrap; }
+  #goToArrowWrap {
+    width: 34px; height: 34px; flex: 0 0 34px;
+    border-radius: 50%; background: #1e293b; border: 1.5px solid #facc15;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #goToArrowSvg { width: 22px; height: 22px; transition: transform 0.15s linear; transform-origin: center center; }
+  #goToInfo { min-width: 0; flex: 1; line-height: 1.25; }
+  #goToTitle {
+    font-weight: 700; color: #fde047; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 220px;
+  }
+  #goToMetrics { font-size: 12px; color: #f1f5f9; white-space: nowrap; }
+  #goToSub { font-size: 10px; color: #94a3b8; white-space: nowrap; }
+  #btnGoToClose {
+    flex: 0 0 auto; padding: 4px 8px; font-size: 11px; font-weight: 700;
+    background: #b91c1c; color: #fff; border: 0; border-radius: 4px; cursor: pointer;
+  }
+  #btnGoToClose:hover { background: #dc2626; }
+
+  #compassOverlay {
+    display: none; position: absolute; top: 56px; right: 14px; z-index: 865;
+    width: 230px; background: rgba(15, 23, 42, 0.96); color: #f8fafc;
+    border: 1.5px solid #38bdf8; border-radius: 10px;
+    padding: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.65);
+    font-size: 12px; user-select: none;
+  }
+  #compassOverlay.open { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #compassOverlay.fullscreen {
+    position: fixed; inset: 0; top: 0; right: 0; width: 100%; height: 100%;
+    border-radius: 0; border: 0; justify-content: center; z-index: 2000;
+    background: rgba(9, 13, 22, 0.98); padding: 18px;
+  }
+  .cmp-head {
+    width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .cmp-head b { font-size: 12.5px; color: #7dd3fc; }
+  .cmp-head-btns { display: flex; gap: 4px; }
+  .cmp-btn {
+    padding: 3px 7px; font-size: 11px; font-weight: 600; border-radius: 4px;
+    background: #1e293b; color: #e2e8f0; border: 1px solid #475569; cursor: pointer;
+  }
+  .cmp-btn:hover { background: #334155; }
+  .cmp-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .cmp-btn.danger { background: #991b1b; border-color: #dc2626; color: #fff; }
+  #compassDialWrap { width: 168px; height: 168px; position: relative; }
+  #compassOverlay.fullscreen #compassDialWrap { width: min(76vw, 340px); height: min(76vw, 340px); }
+  #compassDialSvg { width: 100%; height: 100%; display: block; }
+  #compassHeadingText { font-size: 18px; font-weight: 800; color: #ffffff; letter-spacing: 0.5px; }
+  #compassOverlay.fullscreen #compassHeadingText { font-size: 26px; }
+  #compassStatus { font-size: 10.5px; color: #94a3b8; text-align: center; line-height: 1.3; }
+  #compassControls { width: 100%; display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+  #compassControls .cmp-btn { flex: 1; min-width: 78px; text-align: center; }
+  #compassManualWrap { width: 100%; display: flex; flex-direction: column; gap: 3px; }
+  #compassManualWrap label { font-size: 10.5px; color: #cbd5e1; display: flex; justify-content: space-between; }
+  #compassManualSlider { width: 100%; accent-color: #38bdf8; cursor: pointer; }
+  @media (max-width: 768px) {
+    #goToBar { top: auto; bottom: 58px; left: 50%; width: calc(100% - 20px); min-width: 0; }
+    #goToTitle { max-width: 150px; }
+    #compassOverlay:not(.fullscreen) { top: auto; bottom: 58px; right: 10px; width: 205px; }
+  }
   </style>
 </head>
 <body>
@@ -465,7 +602,7 @@
   <div class="tabs">
     <button class="tab active" data-tab="objects">Harita/Nesne</button>
     <button class="tab" data-tab="mqtt">MQTT</button>
-    <button class="tab" data-tab="fsk">4-FSK</button>
+    <button class="tab" data-tab="fsk">4/2-FSK</button>
     <button class="tab" data-tab="logs">Kayıtlar</button>
   </div>
 
@@ -538,6 +675,59 @@
         <span>İhlal bilgisini MQTT'de yayınla (yalnız Web)</span>
       </label>
       <div class="hint">Sektör izlemeyi sağ üstteki <b>Sektörler</b> panelindeki <b>İzle</b> butonuyla başlatın (2 m / 2 sn GPS). Sektör poligonunun kendisi MQTT ve 4-FSK ile APK uyumlu paylaşılır.</div>
+    </div>
+
+    <div class="card">
+      <h3>Ekip Uyarısı &amp; ACK (MQTT / FSK)</h3>
+      <div class="row" style="margin-top:0;">
+        <div>
+          <label style="margin-top:0;">Hedef (boş = herkes)</label>
+          <input id="alertTarget" type="text" maxlength="40" placeholder="Herkes / Ekip-2" />
+        </div>
+        <div>
+          <label style="margin-top:0;">Seviye</label>
+          <select id="alertSeverity">
+            <option value="CRITICAL" selected>CRITICAL (Acil)</option>
+            <option value="WARNING">WARNING (Uyarı)</option>
+            <option value="INFO">INFO (Bilgi)</option>
+          </select>
+        </div>
+      </div>
+      <label>Uyarı Mesajı (maks 400 karakter)</label>
+      <textarea id="alertMsg" maxlength="400" placeholder="Acil durum veya ekip talimatı..."></textarea>
+      <label>Konum Ekle (opsiyonel)</label>
+      <select id="alertLocMode">
+        <option value="none">Konumsuz</option>
+        <option value="my" selected>Mevcut Konumum (varsa)</option>
+        <option value="center">Harita Merkezi</option>
+      </select>
+      <div class="btn-grid" style="margin-top:8px;">
+        <button id="btnSendAlertMqtt" class="danger">MQTT Uyarı Gönder</button>
+        <button id="btnSendAlertFsk" class="fsk">FSK Uyarı Gönder</button>
+      </div>
+      <div id="sentAlertsWrap" style="margin-top:8px;">
+        <div class="hint" style="margin-top:0;"><b>Gönderilen Uyarılar / ACK Takibi</b></div>
+        <div id="sentAlertsList" class="hint">Henüz uyarı gönderilmedi.</div>
+      </div>
+      <div id="rxAlertsWrap" style="margin-top:6px;">
+        <div class="hint" style="margin-top:0;"><b>Gelen Uyarı Kayıtları</b></div>
+        <div id="rxAlertsList" class="hint">Henüz gelen uyarı yok.</div>
+      </div>
+    </div>
+
+    <div class="card" id="quickMsgCard">
+      <h3>Hızlı Mesajlar (0x09 / msg)</h3>
+      <label style="margin-top:0;">Hedef (boş = Herkes)</label>
+      <input id="quickMsgTarget" type="text" maxlength="40" placeholder="Herkes / Ekip-2" />
+      <div id="quickMsgCountdownBar" class="qm-cd">
+        <span id="quickMsgCountdownText">FSK gönderiliyor...</span>
+        <button id="btnQuickMsgCancel" class="sm" style="background:#dc2626;color:#fff;border:none;padding:3px 8px;">İptal</button>
+      </div>
+      <div id="quickMsgGrid" class="qm-grid"></div>
+      <div id="rxQuickMsgsWrap" style="margin-top:8px;">
+        <div class="hint" style="margin-top:0;"><b>Gelen Hızlı Mesajlar</b></div>
+        <div id="rxQuickMsgsList" class="hint">Henüz hızlı mesaj yok.</div>
+      </div>
     </div>
 
     <div class="card">
@@ -632,19 +822,37 @@
     </div>
   </div>
 
-  <!-- TAB: 4-FSK -->
+  <!-- TAB: 4-FSK / 2-FSK -->
   <div class="pane" id="tab-fsk">
     <div class="card">
-      <h3>Akustik 4-FSK Modem (APK v1 Birebir Uyum)</h3>
+      <h3>Akustik 4-FSK / 2-FSK Modem (APK v1 Birebir Uyum)</h3>
       <div class="spec-grid">
-        <div>Örnekleme: <b>44.1 kHz</b></div>
-        <div>Hız: <b>116.67 baud (378)</b></div>
-        <div>Tonlar: <b>950/1300/1650/2000</b></div>
-        <div>Kodlama: <b>Gray + +18% De-emph</b></div>
+        <div>4-FSK: <b>116.67 baud (378)</b></div>
+        <div>4-FSK Ton: <b>950/1300/1650/2000</b></div>
+        <div>2-FSK: <b>60 baud (735, 500ms)</b></div>
+        <div>2-FSK Ton: <b>1080/1800 (+18%)</b></div>
         <div>FEC: <b>RS(32,20) + Interleave</b></div>
         <div>Katman: <b>Deflate + CRC-16</b></div>
       </div>
-      <div class="row" style="margin-top:8px;">
+
+      <label style="margin-top:8px;">TX Gönderim Modu (Konum / Nesne / Dosya)</label>
+      <div class="mode-toggle">
+        <button id="btnTxMode4" type="button" class="sm active">4-FSK (Hızlı · 0xA5)</button>
+        <button id="btnTxMode2" type="button" class="sm">2-FSK (Sağlam · 0x5A)</button>
+      </div>
+
+      <div class="fsk-rx-row">
+        <label class="chk-row" title="Açılışta kapalı başlar, tarayıcıya kaydedilmez.">
+          <input id="chkRx4Fsk" type="checkbox" autocomplete="off" />
+          <span>4-FSK RX</span>
+        </label>
+        <label class="chk-row" title="Açılışta kapalı başlar, tarayıcıya kaydedilmez.">
+          <input id="chkRx2Fsk" type="checkbox" autocomplete="off" />
+          <span>2-FSK RX</span>
+        </label>
+      </div>
+
+      <div class="row" style="margin-top:6px;">
         <div>
           <label style="margin-top:0;">TX Ses Seviyesi</label>
           <input id="fskVolume" type="range" min="0.1" max="1" step="0.05" value="0.8" />
@@ -658,17 +866,30 @@
         <button id="btnRxStart" class="success">Mikrofon RX Başlat</button>
         <button id="btnRxStop" class="danger">Mikrofon RX Durdur</button>
       </div>
-      <div class="meter-wrap">
+
+      <div class="hint" style="margin-top:7px;">4-FSK Seviye Göstergesi (Hz)</div>
+      <div class="meter-wrap" style="margin-top:3px;">
         <div class="meter" id="m0"><div class="meter-bar" id="mb0"></div><span>950</span></div>
         <div class="meter" id="m1"><div class="meter-bar" id="mb1"></div><span>1300</span></div>
         <div class="meter" id="m2"><div class="meter-bar" id="mb2"></div><span>1650</span></div>
         <div class="meter" id="m3"><div class="meter-bar" id="mb3"></div><span>2000</span></div>
       </div>
-      <div id="fskStatus" class="hint">RX kapalı (başlangıçta pil tasarrufu için kapalıdır; sekme gizlendiğinde otomatik durur).</div>
+
+      <div class="hint" style="margin-top:7px;">2-FSK Seviye Göstergesi (Hz)</div>
+      <div class="meter-wrap-2">
+        <div class="meter fsk2" id="m2_0"><div class="meter-bar" id="mb2_0"></div><span>1080 (0)</span></div>
+        <div class="meter fsk2" id="m2_1"><div class="meter-bar" id="mb2_1"></div><span>1800 (1)</span></div>
+      </div>
+
+      <div class="fsk-status-pair">
+        <div id="fsk4Status" class="fsk-status-line"><b>4-FSK:</b> Kapalı</div>
+        <div id="fsk2Status" class="fsk-status-line"><b>2-FSK:</b> Kapalı</div>
+      </div>
+      <div id="fskStatus" class="hint">RX kapalı (başlangıçta her iki mod da bellek içinde kapalı başlar; sekme gizlendiğinde otomatik durur).</div>
     </div>
 
     <div class="card">
-      <h3>GeoFile (.kml / .gpx / .kmz) 4-FSK İletimi</h3>
+      <h3>GeoFile (.kml / .gpx / .kmz) Akustik İletimi</h3>
       <div class="btn-grid">
         <button id="btnPickFskFile" class="sm">Dosya Seç</button>
         <button id="btnSendFskFile" class="fsk sm" disabled>Seçileni Gönder</button>
@@ -684,10 +905,14 @@
         <input id="chkLoopNoise" type="checkbox" checked />
         <span>48 kHz→44.1 kHz örnekleme + gürültü simüle et</span>
       </label>
-      <div style="margin-top:6px;">
-        <button id="btnLoopbackTest" class="primary" style="width:100%;">APK v1 Paket + RS(32,20) Test Et</button>
+      <div class="btn-grid" style="margin-top:6px;">
+        <button id="btnLoopbackTest" class="primary">4-FSK Loopback</button>
+        <button id="btnLoopbackTest2Fsk" class="fsk">2-FSK Loopback</button>
       </div>
-      <div class="hint">Gerçek <code>PacketCodec.Position</code> paketini Deflate/CRC-16/RS(32,20)/4-FSK ile kodlayıp yeniden çözer.</div>
+      <div style="margin-top:5px;">
+        <button id="btnLoopbackAlert" class="sm" style="width:100%;">0x07 Alert + 0x08 ACK Test Et (4-FSK / 2-FSK)</button>
+      </div>
+      <div class="hint">Gerçek <code>PacketCodec.Position</code> paketini Deflate/CRC-16/RS(32,20) ile seçili modda kodlayıp bağımsız olarak yeniden çözer.</div>
     </div>
   </div>
 
@@ -714,6 +939,26 @@
   <div id="geofenceBanner">
     <span id="gfBannerText"></span>
     <button id="btnGfBannerStop" class="sm danger">Durdur</button>
+  </div>
+  <div id="remoteAlertBanner" role="alert" aria-live="assertive">
+    <div class="ra-head">
+      <span style="display:flex;align-items:center;gap:6px;min-width:0;">
+        <span id="raSevBadge" class="ra-sev CRITICAL">CRITICAL</span>
+        <b id="raSender" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</b>
+      </span>
+      <span style="display:flex;align-items:center;gap:5px;">
+        <span id="raSrcBadge" class="src-badge src-MQTT">MQTT</span>
+        <button id="btnRaClose" class="sm" title="Kapat" style="padding:2px 6px;">✕</button>
+      </span>
+    </div>
+    <div id="raMsg" class="ra-msg"></div>
+    <div id="raMeta" class="hint" style="margin:0;"></div>
+    <input id="remoteAlertAckNote" type="text" maxlength="160" placeholder="Kısa ACK notu (opsiyonel, örn: Yoldayım)" style="padding:5px 7px;font-size:11.5px;" />
+    <div class="ra-actions">
+      <button id="btnRaAck" class="sm success" style="flex:1;">Uyarı Alındı (ACK)</button>
+      <button id="btnRaGoto" class="sm primary" style="display:none;">Git</button>
+      <button id="btnRaGoToTarget" class="sm warn" style="display:none;">Hedefe Git</button>
+    </div>
   </div>
 
   <!-- BOTTOM-LEFT: MAP SCALE BAR (<=25% of map width) -->
@@ -964,10 +1209,25 @@
     mqttReconnectAttempt: 0,
     activeSubTopic: null,
     txRateTokens: [],
+    rxRateTokens: [],
+    rxFloodDropCount: 0,
+    lastRxFloodWarnAt: 0,
+    lastOpsDropWarnAt: 0,
     objects: new Map(),
     users: new Map(),
     gpxTracks: new Map(),
     dedup: new Map(),
+    alertDedupCache: new Map(),
+    ackDedupCache: new Map(),
+    sentAlertIds: new Map(),
+    pendingRemoteAlerts: [],
+    activeRemoteAlert: null,
+    rxAlertsLog: [],
+    quickMsgDedupCache: new Map(),
+    rxQuickMsgsLog: [],
+    quickMsgTimer: null,
+    quickMsgCountdownSec: 0,
+    quickMsgPending: null,
     stats: { tx: 0, rx: 0, dup: 0 },
     draftSectorPts: [],
     draftLinePts: [],
@@ -1002,15 +1262,22 @@
       lastDistM: 0,
       lastBearingDeg: null
     },
-    // 4-FSK Audio state
+    // 4-FSK / 2-FSK Audio state (in-memory only, never persisted to localStorage)
     audioCtx: null,
     micStream: null,
     micSource: null,
     scriptNode: null,
     rxGainNode: null,
+    txSource: null,
+    txSafetyTimer: null,
     isTransmitting: false,
     txCooldownUntil: 0,
+    needsPostTxReset: false,
     rxRunning: false,
+    rxStarting: false,
+    rx4FskEnabled: false,
+    rx2FskEnabled: false,
+    txMode: '4FSK',
     pendingFskFile: null,
     rxFilesCount: 0,
     // Resampler fractional phase (ctx.sampleRate -> 44100 Hz)
@@ -1218,7 +1485,8 @@
       container.id = 'mapQuickTools';
       container.innerHTML =
         '<button type="button" id="btnQuickMeasure" class="map-tool-btn" title="Harita üzerinde çok noktalı mesafe ölç">Mesafe Ölç</button>' +
-        '<button type="button" id="btnQuickBearing" class="map-tool-btn" title="İki nokta arası kuş uçuşu mesafe ve kerteriz al">Kerteriz Al</button>';
+        '<button type="button" id="btnQuickBearing" class="map-tool-btn" title="İki nokta arası kuş uçuşu mesafe ve kerteriz al">Kerteriz Al</button>' +
+        '<button type="button" id="btnQuickCompass" class="map-tool-btn" title="Pusula ve yön kilidi">Pusula</button>';
       L.DomEvent.disableClickPropagation(container);
       L.DomEvent.disableScrollPropagation(container);
       return container;
@@ -1226,8 +1494,9 @@
   });
   new QuickToolsControl().addTo(map);
 
-  ['btnLayers', 'btnMenuMobile', 'sectorsPanel', 'layersModal', 'geofenceBanner', 'measurePanel', 'bearingMeasurePanel'].forEach(id => {
+  ['btnLayers', 'btnMenuMobile', 'sectorsPanel', 'layersModal', 'geofenceBanner', 'remoteAlertBanner', 'measurePanel', 'bearingMeasurePanel', 'goToBar', 'compassOverlay'].forEach(id => {
     const el = $(id);
+    if (!el) return;
     L.DomEvent.disableClickPropagation(el);
     L.DomEvent.disableScrollPropagation(el);
   });
@@ -1762,6 +2031,7 @@
       .addTo(state.layers.me);
     if (centerMap) map.setView([lat, lon], Math.max(map.getZoom(), 14));
     if (state.geofence.armedId) evaluateGeofence();
+    if (typeof updateGoToOverlay === 'function' && state.goTo && state.goTo.active) updateGoToOverlay();
     refreshUserAgesAndPopups();
   }
 
@@ -2082,6 +2352,7 @@
         <span>${extra}</span>
         <div style="display:flex;gap:4px;margin-top:7px;flex-wrap:wrap;">
           ${gfBtn}
+          <button data-act="goto" data-id="${esc(obj.id)}" style="padding:3px 7px;font-size:11px;background:#ca8a04;color:#fff;border:0;font-weight:700;">Hedefe Git</button>
           <button data-act="edit" data-id="${esc(obj.id)}" style="padding:3px 7px;font-size:11px;background:#334155;color:#fff;border:0;">Düzenle</button>
           <button data-act="mqtt" data-id="${esc(obj.id)}" style="padding:3px 7px;font-size:11px;background:#1d4ed8;color:#fff;border:0;">MQTT</button>
           <button data-act="fsk" data-id="${esc(obj.id)}" style="padding:3px 7px;font-size:11px;background:#7e22ce;color:#fff;border:0;">4-FSK</button>
@@ -2094,6 +2365,7 @@
     if (!obj) return;
     if (act === 'del') {
       if (state.geofence.armedId === id) disarmGeofence();
+      if (state.goTo && state.goTo.active && state.goTo.id === id && typeof clearGoToTarget === 'function') clearGoToTarget();
       if (obj.layer) state.layers.objects.removeLayer(obj.layer);
       state.objects.delete(id);
       renderLists();
@@ -2109,6 +2381,13 @@
     } else if (act === 'zoom') {
       if (obj.kind === 'POI') map.setView([obj.lat, obj.lon], Math.max(map.getZoom(), 15));
       else if (obj.pts && obj.pts.length) map.fitBounds(obj.pts, { padding: [40, 40] });
+      const fp = getObjectFocusPoint(obj);
+      if (fp) flashTargetHighlight(fp[0], fp[1]);
+      if (window.innerWidth <= 768) closeMobileDrawer();
+    } else if (act === 'goto') {
+      const fp = getObjectFocusPoint(obj);
+      if (!fp) { toast('Hedef koordinatı bulunamadı.'); return; }
+      goToTarget(fp[0], fp[1], obj.title || obj.kind, obj.kind, obj.id);
       if (window.innerWidth <= 768) closeMobileDrawer();
     }
   }
@@ -2123,7 +2402,8 @@
     if (!btn) return;
     const u = state.users.get(btn.dataset.sender);
     if (!u) return;
-    if (btn.dataset.uact === 'zoom') { map.setView([u.lat, u.lon], Math.max(map.getZoom(), 15)); if (window.innerWidth <= 768) closeMobileDrawer(); }
+    if (btn.dataset.uact === 'zoom') { map.setView([u.lat, u.lon], Math.max(map.getZoom(), 15)); flashTargetHighlight(u.lat, u.lon); if (window.innerWidth <= 768) closeMobileDrawer(); }
+    else if (btn.dataset.uact === 'goto') { goToTarget(u.lat, u.lon, u.sender || 'Kullanıcı', 'USER', u.sender); if (window.innerWidth <= 768) closeMobileDrawer(); }
     else if (btn.dataset.uact === 'gpx') exportUserTrackGpx(u);
     else if (btn.dataset.uact === 'cleartrack') {
       u.track = [{ lat: u.lat, lon: u.lon, ts: u.ts }];
@@ -2236,6 +2516,7 @@
           ${buildUserRelHtml(u)}
           <div class="item-actions">
             <button class="sm" data-uact="zoom" data-sender="${esc(u.sender)}">Git</button>
+            <button class="sm warn" data-uact="goto" data-sender="${esc(u.sender)}">Hedefe Git</button>
             <button class="sm" data-uact="gpx" data-sender="${esc(u.sender)}">.gpx</button>
             <button class="sm" data-uact="cleartrack" data-sender="${esc(u.sender)}">İz Sil</button>
           </div>
@@ -2313,6 +2594,7 @@
           <div class="hint">${sub}${o.note ? ' · ' + esc(o.note) : ''}</div>
           <div class="item-actions">
             <button class="sm" data-act="zoom" data-id="${esc(o.id)}">Git</button>
+            <button class="sm warn" data-act="goto" data-id="${esc(o.id)}">Hedefe Git</button>
             <button class="sm" data-act="edit" data-id="${esc(o.id)}">Düzenle</button>
             <button class="sm primary" data-act="mqtt" data-id="${esc(o.id)}">MQTT</button>
             <button class="sm fsk" data-act="fsk" data-id="${esc(o.id)}">4-FSK</button>
@@ -2337,6 +2619,7 @@
           <div class="item-actions">
             <button class="sm ${armed ? 'warn' : 'success'}" data-act="gf" data-id="${esc(o.id)}">${armed ? 'Durdur' : 'İzle'}</button>
             <button class="sm" data-act="zoom" data-id="${esc(o.id)}">Git</button>
+            <button class="sm warn" data-act="goto" data-id="${esc(o.id)}">Hedefe Git</button>
             <button class="sm" data-act="edit" data-id="${esc(o.id)}">Düzenle</button>
             <button class="sm primary" data-act="mqtt" data-id="${esc(o.id)}">MQTT</button>
             <button class="sm fsk" data-act="fsk" data-id="${esc(o.id)}">4-FSK</button>
@@ -2585,6 +2868,15 @@
     state.txRateTokens.push(now);
     return true;
   }
+  function inboundAllowed() {
+    const now = Date.now();
+    let keepFrom = 0;
+    while (keepFrom < state.rxRateTokens.length && now - state.rxRateTokens[keepFrom] >= 1000) keepFrom++;
+    if (keepFrom > 0) state.rxRateTokens.splice(0, keepFrom);
+    if (state.rxRateTokens.length >= 60) return false;
+    state.rxRateTokens.push(now);
+    return true;
+  }
   function clearMqttTimer() {
     if (state.mqttReconnectTimer) { clearTimeout(state.mqttReconnectTimer); state.mqttReconnectTimer = null; }
   }
@@ -2758,18 +3050,42 @@
     }).filter(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
   }
   function handleIncomingMqtt(topic, text) {
+    const safeTopic = String(topic ?? '');
+    const safeText = String(text ?? '');
+    if (!inboundAllowed()) {
+      state.rxFloodDropCount++;
+      const now = Date.now();
+      if (now - state.lastRxFloodWarnAt >= 2000) {
+        state.lastRxFloodWarnAt = now;
+        log(`MQTT gelen flood koruması (60/sn) aktif — düşürülen: ${state.rxFloodDropCount}`, 'WARN');
+      }
+      return;
+    }
+
+    const parts = safeTopic.split('/');
+    const rxOps = parts[3] || '', topicUser = parts[5] || '', leaf = (parts[6] || '').toLowerCase();
+    const expectedOps = getOpsId();
+    if (rxOps !== expectedOps) {
+      if (!$('mqttListenAllOps').checked) {
+        const now = Date.now();
+        if (now - state.lastOpsDropWarnAt >= 2000) {
+          state.lastOpsDropWarnAt = now;
+          log(`⛔ Farklı/geçersiz ops kodu reddedildi: gelen="${rxOps}", seçili="${expectedOps}"`, 'WARN');
+        }
+        return;
+      }
+      log(`⚠ Farklı ops kodu (teşhis): gelen="${rxOps}", seçili="${expectedOps}"`, 'WARN');
+    }
+
     state.stats.rx++; updateStats();
-    if ($('chkRawMqtt').checked) log(`RX HAM ← ${topic}\n  ${text.slice(0, 1200)}`);
+    if ($('chkRawMqtt').checked) log(`RX HAM ← ${safeTopic}\n  ${safeText.slice(0, 1200)}`);
     let data;
-    try { data = JSON.parse(text); } catch { log(`RX JSON hatası (${topic})`, 'WARN'); return; }
+    try { data = JSON.parse(safeText); } catch { log(`RX JSON hatası (${safeTopic})`, 'WARN'); return; }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return;
 
-    const parts = topic.split('/');
-    const rxOps = parts[3] || '', topicUser = parts[5] || '', leaf = (parts[6] || '').toLowerCase();
     const sender = String(data.sender || topicUser || 'Bilinmiyor');
     const ts = Number(data.ts ?? data.timestampMs ?? Date.now());
     const type = String(data.type || leaf).toLowerCase();
-    if (rxOps && rxOps !== getOpsId()) log(`⚠ Farklı ops kodu: gelen="${rxOps}", seçili="${getOpsId()}"`, 'WARN');
 
     if (leaf === 'geofence' || type === 'geofence') {
       const ev = `${sender}: ${data.event || 'EVENT'} (${data.sectorTitle || ''}) ${data.distanceMeters ? Math.round(data.distanceMeters)+'m' : ''} ${data.returnBearingDeg ? Math.round(data.returnBearingDeg)+'°' : ''}`;
@@ -2820,7 +3136,488 @@
         if (state.geofence.armedId === sid) evaluateGeofence();
         log(`RX MQTT SEKTÖR: ${data.title || ''} (${sender})`);
       }
+    } else if (type === 'alert' || leaf === 'alert') {
+      if (Number(data.v) !== 1 || typeof data.id !== 'string' || !data.id.trim() || data.id.trim().length > 64) return;
+      const alertId = data.id.trim();
+      const target = typeof data.target === 'string' ? data.target.trim().slice(0, 40) : (data.target == null ? '' : null);
+      if (target === null) return;
+      const sevRaw = typeof data.severity === 'string' ? data.severity.trim().toUpperCase() : '';
+      if (sevRaw !== 'INFO' && sevRaw !== 'WARNING' && sevRaw !== 'CRITICAL') return;
+      const msg = typeof data.msg === 'string' ? data.msg.trim() : '';
+      if (!msg || msg.length > 400) return;
+      let lat = null, lon = null;
+      if (data.lat != null || data.lon != null) {
+        const la = Number(data.lat), lo = Number(data.lon);
+        if (data.lat == null || data.lon == null || !isValidApkCoord(la, lo)) return;
+        lat = la; lon = lo;
+      }
+      handleIncomingAlert({ alertId, sender: sender.slice(0, 40), target, severity: sevRaw, msg, lat, lon, ts, src: 'MQTT' });
+    } else if (type === 'ack' || leaf === 'ack') {
+      if (Number(data.v) !== 1 || typeof data.alertId !== 'string' || !data.alertId.trim() || data.alertId.trim().length > 64) return;
+      const alertId = data.alertId.trim();
+      const target = typeof data.target === 'string' ? data.target.trim().slice(0, 40) : (data.target == null ? '' : null);
+      if (target === null) return;
+      const note = typeof data.note === 'string' ? data.note.slice(0, 160) : (data.note == null ? '' : null);
+      if (note === null) return;
+      handleIncomingAlertAck({ alertId, sender: sender.slice(0, 40), target, note, ts, src: 'MQTT' });
+    } else if (type === 'msg' || leaf === 'msg') {
+      const msgIdNum = Number(data.msgId);
+      if (!Number.isInteger(msgIdNum) || msgIdNum < 0 || msgIdNum > 16) return;
+      const target = typeof data.target === 'string' ? data.target.trim().slice(0, 40) : (data.target == null ? '' : null);
+      if (target === null) return;
+      const id = (typeof data.id === 'string' && data.id.trim()) ? data.id.trim().slice(0, 64) : `qm-${sender}-${ts}-${msgIdNum}`;
+      handleIncomingQuickMessage({ id, sender: sender.slice(0, 40), target, messageId: msgIdNum, ts, src: 'MQTT' });
     }
+  }
+
+  // ---------------- ALERT & ACK ENGINE (Android PacketCodec + MqttPayloadCodec parity) ----------------
+  function boundedCacheAdd(map, key, maxSize) {
+    if (!key) return false;
+    if (map.has(key)) return false;
+    map.set(key, Date.now());
+    while (map.size > maxSize) map.delete(map.keys().next().value);
+    return true;
+  }
+  function isAlertForMe(target) {
+    const t = String(target || '').trim().toLowerCase();
+    if (!t) return true;
+    const sn = ($('senderName') ? $('senderName').value.trim() : '').toLowerCase();
+    const mu = ($('mqttUser') ? $('mqttUser').value.trim() : '').toLowerCase();
+    return (sn && t === sn) || (mu && t === mu);
+  }
+  function resolveAlertLocation() {
+    const mode = $('alertLocMode') ? $('alertLocMode').value : 'none';
+    if (mode === 'my' && state.myPos && isValidApkCoord(state.myPos.lat, state.myPos.lon)) {
+      return { lat: Number(state.myPos.lat.toFixed(7)), lon: Number(state.myPos.lon.toFixed(7)) };
+    }
+    if (mode === 'center' && typeof map !== 'undefined' && map) {
+      const c = map.getCenter();
+      if (c && isValidApkCoord(c.lat, c.lng)) {
+        return { lat: Number(c.lat.toFixed(7)), lon: Number(c.lng.toFixed(7)) };
+      }
+    }
+    return null;
+  }
+  function playRemoteAlertTone(severity) {
+    if (!$('chkGfSound') || !$('chkGfSound').checked) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = state.audioCtx || new AC();
+      state.audioCtx = ctx;
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      const count = severity === 'CRITICAL' ? 4 : severity === 'WARNING' ? 2 : 1;
+      const hiFreq = severity === 'CRITICAL' ? 1040 : severity === 'WARNING' ? 780 : 620;
+      const loFreq = severity === 'CRITICAL' ? 620 : 520;
+      for (let i = 0; i < count; i++) {
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = severity === 'INFO' ? 'sine' : 'sawtooth';
+        osc.frequency.setValueAtTime(hiFreq, now + i * 0.22);
+        osc.frequency.linearRampToValueAtTime(loFreq, now + i * 0.22 + 0.16);
+        g.gain.setValueAtTime(0.001, now + i * 0.22);
+        g.gain.linearRampToValueAtTime(severity === 'INFO' ? 0.12 : 0.2, now + i * 0.22 + 0.02);
+        g.gain.linearRampToValueAtTime(0.001, now + i * 0.22 + 0.18);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(now + i * 0.22); osc.stop(now + i * 0.22 + 0.19);
+      }
+    } catch (_) {}
+  }
+  function recordSentAlert(alertId, target, severity, msg, src) {
+    if (!alertId) return;
+    if (!state.sentAlertIds.has(alertId)) {
+      state.sentAlertIds.set(alertId, {
+        alertId, target: String(target || ''), severity: severity || 'WARNING',
+        msg: String(msg || ''), ts: Date.now(), src: src || 'MQTT', acks: new Map()
+      });
+      while (state.sentAlertIds.size > 64) {
+        state.sentAlertIds.delete(state.sentAlertIds.keys().next().value);
+      }
+    }
+    renderSentAlertsList();
+  }
+  function renderSentAlertsList() {
+    const el = $('sentAlertsList');
+    if (!el) return;
+    if (state.sentAlertIds.size === 0) {
+      el.innerHTML = 'Henüz uyarı gönderilmedi.';
+      return;
+    }
+    const items = Array.from(state.sentAlertIds.values()).reverse().slice(0, 8);
+    el.innerHTML = items.map(a => {
+      const ackTags = a.acks.size === 0
+        ? '<span class="hint" style="margin:0;">ACK bekleniyor...</span>'
+        : Array.from(a.acks.entries()).map(([who, info]) =>
+            `<span class="ack-tag" title="${esc(info.note || 'Uyarı alındı')}">✓ ${esc(who)}${info.note ? ': ' + esc(info.note.slice(0, 28)) : ''}</span>`
+          ).join('');
+      const tgt = a.target ? `→ ${esc(a.target)}` : '→ Herkes';
+      return `<div class="ack-item">
+        <div style="display:flex;justify-content:space-between;gap:4px;align-items:center;">
+          <span><span class="ra-sev ${esc(a.severity)}">${esc(a.severity)}</span> <b>${tgt}</b></span>
+          <span class="src-badge src-${esc(a.src)}">${esc(a.src)}</span>
+        </div>
+        <div style="margin-top:3px;word-break:break-word;">${esc(a.msg.slice(0, 90))}${a.msg.length > 90 ? '…' : ''}</div>
+        <div class="ack-tags">${ackTags}</div>
+      </div>`;
+    }).join('');
+  }
+  function renderRxAlertsList() {
+    const el = $('rxAlertsList');
+    if (!el) return;
+    if (state.rxAlertsLog.length === 0) {
+      el.innerHTML = 'Henüz gelen uyarı yok.';
+      return;
+    }
+    el.innerHTML = state.rxAlertsLog.slice(0, 6).map(a => {
+      const t = new Date(a.ts || Date.now()).toLocaleTimeString('tr-TR', { hour12: false });
+      const tgt = a.target ? `→ ${esc(a.target)}` : '→ Herkes';
+      const passiveTag = a.forMe ? '' : ' <i>(başka ekip)</i>';
+      return `<div class="alert-rx-passive">
+        <span class="ra-sev ${esc(a.severity)}">${esc(a.severity)}</span>
+        <b>${esc(a.sender)}</b> ${tgt}${passiveTag} <span style="opacity:.7;">(${t} · ${esc(a.src)})</span><br>
+        ${esc(a.msg.slice(0, 120))}${a.msg.length > 120 ? '…' : ''}
+      </div>`;
+    }).join('');
+  }
+  function renderRemoteAlertBanner() {
+    const banner = $('remoteAlertBanner');
+    if (!banner) return;
+    const cur = state.activeRemoteAlert;
+    if (!cur) {
+      banner.className = '';
+      banner.style.display = 'none';
+      return;
+    }
+    banner.style.display = '';
+    banner.className = `open sev-${cur.severity}`;
+    const sevEl = $('raSevBadge');
+    if (sevEl) { sevEl.textContent = cur.severity; sevEl.className = `ra-sev ${cur.severity}`; }
+    setElText('raSender', cur.sender || 'Bilinmiyor');
+    const srcEl = $('raSrcBadge');
+    if (srcEl) {
+      srcEl.textContent = cur.src;
+      srcEl.className = `src-badge src-${cur.src === 'MQTT' ? 'MQTT' : 'FSK'}`;
+    }
+    setElText('raMsg', cur.msg || '');
+    const tStr = new Date(cur.ts || Date.now()).toLocaleTimeString('tr-TR', { hour12: false });
+    const tgtStr = cur.target ? `Hedef: ${cur.target}` : 'Hedef: Herkes';
+    const locStr = (cur.lat != null && cur.lon != null) ? ` · ${cur.lat.toFixed(5)}, ${cur.lon.toFixed(5)}` : '';
+    setElText('raMeta', `${tgtStr} · ${tStr}${locStr}`);
+    const gotoBtn = $('btnRaGoto');
+    if (gotoBtn) gotoBtn.style.display = (cur.lat != null && cur.lon != null) ? '' : 'none';
+    const goToTargetBtn = $('btnRaGoToTarget');
+    if (goToTargetBtn) goToTargetBtn.style.display = (cur.lat != null && cur.lon != null) ? '' : 'none';
+    if ($('remoteAlertAckNote')) $('remoteAlertAckNote').value = '';
+  }
+  const QUICK_MESSAGES = [
+    'Anlaşıldı',
+    'Olumsuz',
+    'İyiyim',
+    'Son mesaj iptal',
+    'Yanıma gel',
+    'Toplanıyoruz',
+    'Sektör sonunda bekle',
+    "BoO'ya dön",
+    'Araç başına dön',
+    'Yolu kaybettim',
+    'Geri dönüyorum',
+    'Telsiz çekmiyor',
+    'Seni duyuyorum benim anonsum sana gelmiyor',
+    'Anonsum geliyor mu?',
+    'İpucu/Kanıt bulundu',
+    'Kayıp kişi bulundu',
+    'Yaralı var!'
+  ];
+  const URGENT_QUICK_MSG_ID = 16;
+
+  function renderQuickMsgGrid() {
+    const grid = $('quickMsgGrid');
+    if (!grid) return;
+    grid.innerHTML = QUICK_MESSAGES.map((txt, idx) => {
+      const cls = idx === URGENT_QUICK_MSG_ID ? 'qm-btn urgent' : 'qm-btn';
+      return `<button type="button" class="${cls}" data-qmid="${idx}"><span class="qm-id">${idx}</span>${esc(txt)}</button>`;
+    }).join('');
+  }
+
+  function renderRxQuickMsgs() {
+    const list = $('rxQuickMsgsList');
+    if (!list) return;
+    if (!state.rxQuickMsgsLog.length) {
+      list.innerHTML = 'Henüz hızlı mesaj yok.';
+      return;
+    }
+    list.innerHTML = state.rxQuickMsgsLog.slice(0, 30).map(m => {
+      const d = new Date(m.ts || Date.now());
+      const hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      const badgeCls = m.src === 'MQTT' ? 'qm-badge mqtt' : 'qm-badge fsk';
+      const tgt = m.target ? ` → ${esc(m.target)}` : ' → Herkes';
+      const itemCls = m.messageId === URGENT_QUICK_MSG_ID ? 'qm-item urgent' : 'qm-item';
+      const txt = QUICK_MESSAGES[m.messageId] || `#${m.messageId}`;
+      return `<div class="${itemCls}"><span class="${badgeCls}">${esc(m.src || 'RX')}</span><b>${esc(m.sender || '?')}</b>${tgt} <span style="color:#64748b;float:right;">${esc(hhmm)}</span><div>[${m.messageId}] ${esc(txt)}</div></div>`;
+    }).join('');
+  }
+
+  function playQuickMsgAlertSignal() {
+    try { if (navigator.vibrate) navigator.vibrate([220, 100, 220, 100, 400]); } catch (_) {}
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 920;
+      gain.gain.value = 0.14;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => { try { osc.stop(); ctx.close(); } catch (_) {} }, 320);
+    } catch (_) {}
+  }
+
+  function handleIncomingQuickMessage(qm) {
+    if (!qm || typeof qm !== 'object') return;
+    const msgId = Number(qm.messageId);
+    if (!Number.isInteger(msgId) || msgId < 0 || msgId >= QUICK_MESSAGES.length) return;
+    const sender = String(qm.sender || '').trim().slice(0, 40);
+    const target = String(qm.target || '').trim().slice(0, 40);
+    const ts = Number.isFinite(Number(qm.ts)) ? Number(qm.ts) : Date.now();
+    const dedupKey = qm.id ? String(qm.id).slice(0, 64) : `${sender}::${msgId}::${ts}`;
+    if (!boundedCacheAdd(state.quickMsgDedupCache, dedupKey, 200)) return;
+    const src = String(qm.src || 'RX').slice(0, 10);
+    const entry = { id: dedupKey, sender, target, messageId: msgId, ts, src };
+    state.rxQuickMsgsLog.unshift(entry);
+    if (state.rxQuickMsgsLog.length > 100) state.rxQuickMsgsLog.length = 100;
+    renderRxQuickMsgs();
+    const text = QUICK_MESSAGES[msgId];
+    log(`RX ${src} QUICK_MSG [${msgId}] "${text}" (${sender}${target ? ' -> ' + target : ''})`);
+    if (msgId === URGENT_QUICK_MSG_ID) {
+      playQuickMsgAlertSignal();
+      toast(`ACİL [${sender}]: ${text}`, 5000);
+    } else {
+      toast(`${sender}: ${text}`, 3000);
+    }
+  }
+
+  function cancelQuickMsgCountdown() {
+    if (state.quickMsgTimer) {
+      clearInterval(state.quickMsgTimer);
+      state.quickMsgTimer = null;
+    }
+    state.quickMsgPending = null;
+    state.quickMsgCountdownSec = 0;
+    const bar = $('quickMsgCountdownBar');
+    if (bar) bar.classList.remove('show');
+  }
+
+  function getActiveFskModeForQuickMsg() {
+    try {
+      if (typeof state.rx4Running === 'boolean' && state.rx4Running) return '4FSK';
+      if (typeof state.rx2Running === 'boolean' && state.rx2Running) return '2FSK';
+      if (state.fsk4Enabled) return '4FSK';
+      if (state.fsk2Enabled) return '2FSK';
+      const el4 = $('btnToggleRx4') || $('btnRx4');
+      const el2 = $('btnToggleRx2') || $('btnRx2');
+      if (el4 && el4.classList.contains('active')) return '4FSK';
+      if (el2 && el2.classList.contains('active')) return '2FSK';
+    } catch (_) {}
+    return null;
+  }
+
+  async function transmitQuickMsgFsk(pending, mode) {
+    try {
+      const wire = await PacketCodec.encode({
+        type: 'QUICK_MESSAGE',
+        sender: pending.sender,
+        target: pending.target,
+        messageId: pending.messageId,
+        ts: pending.ts
+      });
+      if (typeof Modem !== 'undefined' && typeof Modem.transmit === 'function') {
+        await Modem.transmit(wire, mode);
+      } else if (typeof txWireBytes === 'function') {
+        await txWireBytes(wire, mode);
+      } else {
+        throw new Error('FSK TX hazır değil');
+      }
+      boundedCacheAdd(state.quickMsgDedupCache, pending.id, 200);
+      log(`TX ${mode} QUICK_MSG [${pending.messageId}] "${QUICK_MESSAGES[pending.messageId]}"`);
+      toast(`Hızlı mesaj ${mode} ile gönderildi.`);
+    } catch (err) {
+      toast('Hızlı mesaj FSK TX hatası: ' + (err && err.message ? err.message : err), 4000);
+    }
+  }
+
+  function triggerQuickMessage(messageId) {
+    const msgId = Number(messageId);
+    if (!Number.isInteger(msgId) || msgId < 0 || msgId >= QUICK_MESSAGES.length) return;
+    cancelQuickMsgCountdown();
+    const sender = (typeof getMyCallsign === 'function' ? getMyCallsign() : ($('myCallsign') ? $('myCallsign').value.trim() : '') || 'WEB').slice(0, 40);
+    const target = ($('quickMsgTarget') ? $('quickMsgTarget').value.trim() : '').slice(0, 40);
+    const ts = Math.max(1, Math.floor(Date.now()));
+    const id = makeObjectId('qm');
+    const pending = { id, sender, target, messageId: msgId, ts };
+
+    if (state.mqttClient && state.mqttClient.connected) {
+      boundedCacheAdd(state.quickMsgDedupCache, id, 200);
+      const payload = { v: 1, type: 'msg', id, sender, target, msgId, ts };
+      markSent(id, ts);
+      mqttPublish('msg', payload, 1, false, false);
+      log(`TX MQTT QUICK_MSG [${msgId}] "${QUICK_MESSAGES[msgId]}"`);
+      toast(`Hızlı mesaj (MQTT): ${QUICK_MESSAGES[msgId]}`);
+      return;
+    }
+
+    const activeFsk = getActiveFskModeForQuickMsg();
+    if (!activeFsk) {
+      toast('MQTT veya FSK (4-FSK / 2-FSK) kapalı. Hızlı mesaj gönderilemedi.', 4000);
+      return;
+    }
+
+    state.quickMsgPending = pending;
+    state.quickMsgCountdownSec = 3;
+    const bar = $('quickMsgCountdownBar');
+    const txt = $('quickMsgCountdownText');
+    if (bar) bar.classList.add('show');
+    if (txt) txt.textContent = `${activeFsk} TX (${state.quickMsgCountdownSec} sn): [${msgId}] ${QUICK_MESSAGES[msgId]}`;
+
+    state.quickMsgTimer = setInterval(() => {
+      state.quickMsgCountdownSec -= 1;
+      if (state.quickMsgCountdownSec <= 0) {
+        const toSend = state.quickMsgPending;
+        cancelQuickMsgCountdown();
+        if (toSend) transmitQuickMsgFsk(toSend, activeFsk);
+      } else if (txt) {
+        txt.textContent = `${activeFsk} TX (${state.quickMsgCountdownSec} sn): [${msgId}] ${QUICK_MESSAGES[msgId]}`;
+      }
+    }, 1000);
+  }
+
+  function handleIncomingAlert(alert) {
+    if (!alert || !alert.alertId || !alert.msg) return;
+    if (!boundedCacheAdd(state.alertDedupCache, alert.alertId, 200)) return;
+    const forMe = isAlertForMe(alert.target);
+    state.rxAlertsLog.unshift({ ...alert, forMe });
+    if (state.rxAlertsLog.length > 30) state.rxAlertsLog.length = 30;
+    renderRxAlertsList();
+    if (!forMe) {
+      log(`RX ${alert.src} ALERT (pasif, hedef=${alert.target}): ${alert.sender}: ${alert.msg.slice(0, 80)}`);
+      return;
+    }
+    log(`⚠ RX ${alert.src} ALERT [${alert.severity}] (${alert.sender}): ${alert.msg}`, 'WARN');
+    state.pendingRemoteAlerts.push(alert);
+    if (!state.activeRemoteAlert) {
+      state.activeRemoteAlert = state.pendingRemoteAlerts.shift();
+      renderRemoteAlertBanner();
+    }
+    playRemoteAlertTone(alert.severity);
+    if ($('chkGfVibrate') && $('chkGfVibrate').checked && navigator.vibrate) {
+      try { navigator.vibrate(alert.severity === 'CRITICAL' ? [300, 120, 300] : 300); } catch (_) {}
+    }
+  }
+  function handleIncomingAlertAck(ack) {
+    if (!ack || !ack.alertId) return;
+    const key = `${ack.alertId}::${ack.sender || ''}`;
+    if (!boundedCacheAdd(state.ackDedupCache, key, 200)) return;
+    const sent = state.sentAlertIds.get(ack.alertId);
+    if (sent) {
+      sent.acks.set(ack.sender || 'Bilinmiyor', { note: ack.note || '', ts: ack.ts || Date.now(), src: ack.src || 'MQTT' });
+      renderSentAlertsList();
+      toast(`ACK alındı: ${ack.sender}${ack.note ? ' — ' + ack.note : ''}`, 4500);
+    }
+    log(`✓ RX ${ack.src} ACK (${ack.sender} → ${ack.alertId.slice(0, 14)}…)${ack.note ? ' : ' + ack.note : ''}`);
+  }
+  function popNextRemoteAlert() {
+    state.activeRemoteAlert = state.pendingRemoteAlerts.length > 0 ? state.pendingRemoteAlerts.shift() : null;
+    renderRemoteAlertBanner();
+  }
+  function sendAlertViaMqtt() {
+    if (!state.mqttClient || !state.mqttClient.connected) { toast('MQTT bağlı değil.'); return false; }
+    const msg = ($('alertMsg') ? $('alertMsg').value.trim() : '').slice(0, 400);
+    if (!msg) { toast('Uyarı mesajı boş olamaz.'); return false; }
+    const sender = ($('senderName').value.trim() || 'Web-1').slice(0, 40);
+    const target = ($('alertTarget') ? $('alertTarget').value.trim() : '').slice(0, 40);
+    const severity = ($('alertSeverity') ? $('alertSeverity').value : 'CRITICAL').toUpperCase();
+    const alertId = makeObjectId('alt');
+    const ts = Math.max(1, Math.floor(Date.now()));
+    const loc = resolveAlertLocation();
+    const payload = { v: 1, type: 'alert', id: alertId, sender, ts, target, severity, msg };
+    if (loc) { payload.lat = loc.lat; payload.lon = loc.lon; }
+    boundedCacheAdd(state.alertDedupCache, alertId, 200);
+    markSent(alertId, ts);
+    const ok = mqttPublish('alert', payload, 1, false, false);
+    if (ok) {
+      recordSentAlert(alertId, target, severity, msg, 'MQTT');
+      if ($('alertMsg')) $('alertMsg').value = '';
+      toast(target ? `MQTT uyarı gönderildi: ${target}` : 'MQTT uyarı ekibe gönderildi.');
+    }
+    return ok;
+  }
+  function sendAlertViaFsk() {
+    const msg = ($('alertMsg') ? $('alertMsg').value.trim() : '').slice(0, 400);
+    if (!msg) { toast('Uyarı mesajı boş olamaz.'); return; }
+    const sender = ($('senderName').value.trim() || 'Web-1').slice(0, 40);
+    const target = ($('alertTarget') ? $('alertTarget').value.trim() : '').slice(0, 40);
+    const severity = ($('alertSeverity') ? $('alertSeverity').value : 'CRITICAL').toUpperCase();
+    const alertId = makeObjectId('alt');
+    const ts = Math.max(1, Math.floor(Date.now()));
+    const loc = resolveAlertLocation();
+    const lbl = modeLabel(state.txMode);
+    const pkt = {
+      type: 'ALERT', alertId, sender, target, severity, message: msg,
+      lat: loc ? loc.lat : null, lon: loc ? loc.lon : null, ts
+    };
+    boundedCacheAdd(state.alertDedupCache, alertId, 200);
+    transmitFskPacket(pkt, `Uyarı (${severity})`)
+      .then(() => {
+        recordSentAlert(alertId, target, severity, msg, 'FSK');
+        if ($('alertMsg')) $('alertMsg').value = '';
+      })
+      .catch(e => toast(`${lbl} Uyarı TX hata: ` + e.message));
+  }
+  function sendAckForActiveAlert() {
+    const cur = state.activeRemoteAlert;
+    if (!cur) return;
+    const sender = ($('senderName').value.trim() || 'Web-1').slice(0, 40);
+    const note = ($('remoteAlertAckNote') ? $('remoteAlertAckNote').value.trim() : '').slice(0, 160);
+    const target = String(cur.sender || '').trim().slice(0, 40);
+    const ts = Math.max(1, Math.floor(Date.now()));
+    boundedCacheAdd(state.ackDedupCache, `${cur.alertId}::${sender}`, 200);
+    if (state.mqttClient && state.mqttClient.connected) {
+      const ackId = makeObjectId('ack');
+      const payload = { v: 1, type: 'ack', id: ackId, sender, ts, alertId: cur.alertId.slice(0, 64), target };
+      if (note) payload.note = note;
+      markSent(ackId, ts);
+      mqttPublish('ack', payload, 1, false, false);
+      toast('ACK (MQTT) gönderildi.');
+    } else if (state.rx4FskEnabled || state.rx2FskEnabled || state.rxRunning) {
+      const mode = state.rx4FskEnabled ? '4FSK' : state.rx2FskEnabled ? '2FSK' : state.txMode;
+      const pkt = { type: 'ALERT_ACK', alertId: cur.alertId.slice(0, 64), sender, target, note, ts };
+      transmitFskPacket(pkt, 'Uyarı ACK', mode).catch(e => toast('FSK ACK hata: ' + e.message));
+      toast(`ACK (${modeLabel(mode)}) gönderiliyor...`);
+    } else {
+      toast('Uyarı kapatıldı (MQTT bağlı değil ve FSK RX kapalı; ACK gönderilemedi).', 4500);
+    }
+    popNextRemoteAlert();
+  }
+  $('btnSendAlertMqtt').addEventListener('click', sendAlertViaMqtt);
+  $('btnSendAlertFsk').addEventListener('click', sendAlertViaFsk);
+  $('btnRaAck').addEventListener('click', sendAckForActiveAlert);
+  $('btnRaClose').addEventListener('click', popNextRemoteAlert);
+  $('btnRaGoto').addEventListener('click', () => {
+    const cur = state.activeRemoteAlert;
+    if (cur && cur.lat != null && cur.lon != null && typeof map !== 'undefined' && map) {
+      map.setView([cur.lat, cur.lon], Math.max(map.getZoom(), 15));
+      flashTargetHighlight(cur.lat, cur.lon);
+    }
+  });
+  if ($('btnRaGoToTarget')) {
+    $('btnRaGoToTarget').addEventListener('click', () => {
+      const cur = state.activeRemoteAlert;
+      if (cur && cur.lat != null && cur.lon != null) {
+        goToTarget(cur.lat, cur.lon, 'Uyarı: ' + (cur.sender || 'Bilinmiyor'), 'ALERT', cur.alertId || 'alert');
+      }
+    });
   }
 
   // ---------------- REED-SOLOMON RS(32, 20) (Exact Port of ReedSolomon_2.kt) ----------------
@@ -2951,7 +3748,9 @@
   // ---------------- PACKET CODEC v1 (Exact Port of PacketCodec_2.kt) ----------------
   const PacketCodec = (() => {
     const VERSION = 1, FLAG_COMPRESSED = 0x01, MAX_DECOMPRESSED = 1048576;
-    const TYPE_POSITION = 1, TYPE_POI = 2, TYPE_POLYLINE = 3, TYPE_POLYGON_AREA = 4, TYPE_BEARING_ARROW = 5, TYPE_GEO_FILE = 6;
+    const TYPE_POSITION = 1, TYPE_POI = 2, TYPE_POLYLINE = 3, TYPE_POLYGON_AREA = 4, TYPE_BEARING_ARROW = 5, TYPE_GEO_FILE = 6, TYPE_ALERT = 7, TYPE_ALERT_ACK = 8, TYPE_QUICK_MESSAGE = 9;
+    const ALERT_SEVERITY_CODE = { INFO: 0, WARNING: 1, CRITICAL: 2 };
+    const ALERT_SEVERITY_NAME = ['INFO', 'WARNING', 'CRITICAL'];
     const encUtf8 = new TextEncoder(), decUtf8 = new TextDecoder();
 
     function crc16(data, off = 0, len = data.length) {
@@ -3047,7 +3846,9 @@
       const w = new ByteWriter();
       const typeCode = pkt.type === 'POS' ? TYPE_POSITION : pkt.type === 'POI' ? TYPE_POI
         : pkt.type === 'POLYLINE' ? TYPE_POLYLINE : pkt.type === 'POLYGON' ? TYPE_POLYGON_AREA
-        : pkt.type === 'BEARING_ARROW' ? TYPE_BEARING_ARROW : TYPE_GEO_FILE;
+        : pkt.type === 'BEARING_ARROW' ? TYPE_BEARING_ARROW : pkt.type === 'GEO_FILE' ? TYPE_GEO_FILE
+        : pkt.type === 'ALERT' ? TYPE_ALERT : pkt.type === 'ALERT_ACK' ? TYPE_ALERT_ACK : pkt.type === 'QUICK_MESSAGE' ? TYPE_QUICK_MESSAGE : 0;
+      if (!typeCode) throw new Error('Desteklenmeyen paket tipi: ' + pkt.type);
       w.u8(((VERSION & 0x0F) << 4) | (typeCode & 0x0F));
       w.str(pkt.sender);
       w.varLong(pkt.ts || Date.now());
@@ -3060,6 +3861,39 @@
         w.str(pkt.title); w.i32(pkt.colorArgb | 0); writeCoords(w, pkt.pts);
       } else if (pkt.type === 'GEO_FILE') {
         w.u8(pkt.fileTypeCode); w.str(pkt.fileName); w.varInt(pkt.data.length); w.bytes(pkt.data);
+      } else if (pkt.type === 'ALERT') {
+        const alertId = String(pkt.alertId || '').trim();
+        const message = String(pkt.message ?? pkt.msg ?? '').trim();
+        if (!alertId) throw new Error('Alert alertId boş olamaz');
+        if (!message) throw new Error('Alert message boş olamaz');
+        const sevCode = typeof pkt.severity === 'number' ? pkt.severity
+          : (ALERT_SEVERITY_CODE[String(pkt.severity || 'WARNING').toUpperCase()] ?? 1);
+        w.str(alertId);
+        w.str(String(pkt.target || ''));
+        w.u8(sevCode);
+        w.str(message);
+        const hasLat = pkt.lat != null && pkt.lon != null && Number.isFinite(Number(pkt.lat)) && Number.isFinite(Number(pkt.lon));
+        if (hasLat) {
+          const latE7 = Math.round(Number(pkt.lat) * 1e7) | 0;
+          const lonE7 = Math.round(Number(pkt.lon) * 1e7) | 0;
+          if (latE7 < -900000000 || latE7 > 900000000 || lonE7 < -1800000000 || lonE7 > 1800000000) {
+            throw new Error('Geçersiz Alert koordinatı');
+          }
+          w.u8(1); w.i32(latE7); w.i32(lonE7);
+        } else {
+          w.u8(0);
+        }
+      } else if (pkt.type === 'QUICK_MESSAGE') {
+        const msgId = Number(pkt.messageId);
+        if (!Number.isInteger(msgId) || msgId < 0 || msgId > 16) throw new Error('Geçersiz QuickMessage messageId: ' + msgId);
+        w.str(String(pkt.target || '').trim().slice(0, 40));
+        w.u8(msgId);
+      } else if (pkt.type === 'ALERT_ACK') {
+        const alertId = String(pkt.alertId || '').trim();
+        if (!alertId) throw new Error('AlertAck alertId boş olamaz');
+        w.str(alertId);
+        w.str(String(pkt.target || ''));
+        w.str(String(pkt.note || ''));
       }
       return w.toUint8Array();
     }
@@ -3081,6 +3915,31 @@
         const fileTypeCode = r.u8b(), fileName = r.str(), len = r.varInt();
         if (len < 0 || len > MAX_DECOMPRESSED) throw new Error('Geçersiz dosya boyutu');
         pkt = { type: 'GEO_FILE', sender, ts, fileTypeCode, fileName, data: r.slice(len) };
+      } else if (typeCode === TYPE_ALERT) {
+        const alertId = r.str(), target = r.str(), sevCode = r.u8b(), message = r.str(), locFlag = r.u8b();
+        if (sevCode < 0 || sevCode > 2) throw new Error('Geçersiz Alert severity: ' + sevCode);
+        if (!alertId || !alertId.trim()) throw new Error('Boş Alert alertId');
+        if (!message || !message.trim()) throw new Error('Boş Alert message');
+        let lat = null, lon = null;
+        if (locFlag === 1) {
+          const latE7 = r.i32(), lonE7 = r.i32();
+          if (latE7 < -900000000 || latE7 > 900000000 || lonE7 < -1800000000 || lonE7 > 1800000000) {
+            throw new Error('Geçersiz Alert koordinatı');
+          }
+          lat = latE7 / 1e7; lon = lonE7 / 1e7;
+        } else if (locFlag !== 0) {
+          throw new Error('Geçersiz Alert locFlag: ' + locFlag);
+        }
+        pkt = { type: 'ALERT', alertId, sender, target, severity: ALERT_SEVERITY_NAME[sevCode], sevCode, message, lat, lon, ts };
+      } else if (typeCode === TYPE_QUICK_MESSAGE) {
+        const target = r.str();
+        const messageId = r.u8();
+        if (messageId < 0 || messageId > 16) throw new Error('Geçersiz QuickMessage messageId: ' + messageId);
+        pkt = { type: 'QUICK_MESSAGE', sender, target, messageId, ts };
+      } else if (typeCode === TYPE_ALERT_ACK) {
+        const alertId = r.str(), target = r.str(), note = r.str();
+        if (!alertId || !alertId.trim()) throw new Error('Boş AlertAck alertId');
+        pkt = { type: 'ALERT_ACK', alertId, sender, target, note, ts };
       } else throw new Error('Bilinmeyen paket tipi: ' + typeCode);
       if (r.rem() !== 0) throw new Error('Fazla bayt: ' + r.rem());
       return pkt;
@@ -3145,23 +4004,29 @@
       const totalSamples = 17640 + (16 + totalDataSymbols) * 378;
       return totalSamples / 44100;
     }
-    return { TYPE_POSITION, TYPE_POI, TYPE_POLYLINE, TYPE_POLYGON_AREA, TYPE_BEARING_ARROW, TYPE_GEO_FILE, encode, decode, crc16, estimateTransmissionSeconds };
+    return { TYPE_POSITION, TYPE_POI, TYPE_POLYLINE, TYPE_POLYGON_AREA, TYPE_BEARING_ARROW, TYPE_GEO_FILE, TYPE_ALERT, TYPE_ALERT_ACK, TYPE_QUICK_MESSAGE, ALERT_SEVERITY_CODE, ALERT_SEVERITY_NAME, encode, decode, crc16, estimateTransmissionSeconds };
   })();
 
-  // ---------------- ACOUSTIC 4-FSK MODEM (Exact Port of AcousticModem_2.kt) ----------------
+  // ---------------- ACOUSTIC 4-FSK & 2-FSK MODEM (Exact Port of AcousticModem.kt) ----------------
+  function setElText(id, text) { const el = $(id); if (el) el.textContent = text; }
+  function normalizeModMode(mode) { return mode === '2FSK' || mode === '2-FSK' ? '2FSK' : '4FSK'; }
+  function modeLabel(mode) { return normalizeModMode(mode) === '2FSK' ? '2-FSK' : '4-FSK'; }
+
   const Modem = (() => {
     const SAMPLE_RATE = 44100;
+    const FRAME_HEADER_BYTES = 3;
+    const MAX_PAYLOAD_BYTES = 65535;
+    const AMP_RAMP = 16;
+    const EDGE_FADE = 44;
+
+    // --- 4-FSK constants (unchanged, backward compatible) ---
     const SAMPLES_PER_SYMBOL = 378; // 116.67 baud
     const PREAMBLE_SAMPLES = 17640; // 400 ms
     const SYNC_SYMBOLS = 16;
     const SYMBOLS_PER_BYTE = 4;
-    const FRAME_HEADER_BYTES = 3;
-    const MAX_PAYLOAD_BYTES = 65535;
     const FREQS = [950.0, 1300.0, 1650.0, 2000.0];
     const BASE_AMP = 0.75;
     const DE_EMPH_BOOST = 1.18;
-    const AMP_RAMP = 16;
-    const EDGE_FADE = 44;
     const DIBIT_TO_SYM = [0, 1, 3, 2];
     const SYM_TO_DIBIT = [0, 1, 3, 2];
     const SYNC_PATTERN = [0, 3, 0, 3, 1, 2, 3, 0, 2, 1, 3, 3, 0, 2, 0, 1];
@@ -3173,22 +4038,35 @@
     const MAGIC_XOR = 0xA5;
     const GOERTZEL = FREQS.map(f => 2.0 * Math.cos(2.0 * Math.PI * f / SAMPLE_RATE));
 
-    let rxState = 'SEARCHING_SYNC';
-    let rxBuf = new Float32Array(65536);
-    let rxCount = 0, nextSearch = 0;
-    let winHist = [], winHead = 0;
-    let expLen = 0, expExtraBlocks = 0, block0Data = null;
+    // --- 2-FSK constants (verified verbatim from android_ref/AcousticModem.kt) ---
+    const SAMPLES_PER_SYMBOL_2FSK = 735; // 16.667 ms -> 60.0 baud, exact 18 & 30 cycles
+    const PREAMBLE_MS_2FSK = 500;
+    const PREAMBLE_SAMPLES_2FSK = (SAMPLE_RATE * PREAMBLE_MS_2FSK) / 1000; // 22050 (30 sym)
+    const SYNC_SYMBOLS_2FSK = 20;
+    const SYMBOLS_PER_BYTE_2FSK = 8;
+    const FREQS_2FSK = [1080.0, 1800.0];
+    const BASE_AMP_2FSK = 0.72;
+    const HIGH_TONE_BOOST_2FSK = 1.18; // +18% for 1800 Hz (peak ~0.85)
+    const SYNC_PATTERN_2FSK = [1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0];
+    const SEARCH_STEP_2FSK = SAMPLES_PER_SYMBOL_2FSK / 5; // 147 samples (~3.33 ms)
+    const STEPS_PER_SYM_2FSK = SAMPLES_PER_SYMBOL_2FSK / SEARCH_STEP_2FSK; // 5
+    const SYNC_SCORE_THR_2FSK = 14.5;
+    const SYNC_MIN_MATCHES_2FSK = 16;
+    const MIN_SIG_POWER_2FSK = 1.5e5;
+    const MIN_IN_BAND_RATIO_2FSK = 0.14;
+    const MAGIC_XOR_2FSK = 0x5A;
+    const GOERTZEL_2FSK = FREQS_2FSK.map(f => 2.0 * Math.cos(2.0 * Math.PI * f / SAMPLE_RATE));
+
+    let rx4Enabled = false;
+    let rx2Enabled = false;
     let onPacketCb = null;
 
     const toneAmp = idx => FREQS[idx] >= 1650.0 ? BASE_AMP * DE_EMPH_BOOST : BASE_AMP;
+    const toneAmp2Fsk = bit => bit === 1 ? BASE_AMP_2FSK * HIGH_TONE_BOOST_2FSK : BASE_AMP_2FSK;
 
-    function resetRx() {
-      rxState = 'SEARCHING_SYNC'; rxCount = 0; nextSearch = 0;
-      winHist = []; winHead = 0; expLen = 0; expExtraBlocks = 0; block0Data = null;
-    }
-    function encodeWithRs(payload) {
+    function encodeWithRs(payload, magicXor = MAGIC_XOR) {
       const lenHi = (payload.length >>> 8) & 0xFF, lenLo = payload.length & 0xFF;
-      const magic = (lenHi ^ lenLo ^ MAGIC_XOR) & 0xFF;
+      const magic = (lenHi ^ lenLo ^ magicXor) & 0xFF;
       const b0In = new Uint8Array(RS.DATA_SIZE);
       b0In[0] = lenHi; b0In[1] = lenLo; b0In[2] = magic;
       const firstChunk = Math.min(payload.length, RS.DATA_SIZE - FRAME_HEADER_BYTES);
@@ -3206,9 +4084,18 @@
       out.set(b0Enc, 0); out.set(inter, b0Enc.length);
       return out;
     }
+
+    function applyEdgeFadeFloat(pcm, totalSamples) {
+      const fade = Math.min(EDGE_FADE, Math.floor(totalSamples / 2));
+      for (let i = 0; i < fade; i++) {
+        const g = (i + 1) / fade;
+        pcm[i] *= g; pcm[totalSamples - 1 - i] *= g;
+      }
+    }
+
     function modulatePayloadFloat(payload) {
-      if (payload.length < 1 || payload.length > MAX_PAYLOAD_BYTES) throw new Error('Payload boyutu geçersiz.');
-      const fec = encodeWithRs(payload);
+      if (!payload || payload.length < 1 || payload.length > MAX_PAYLOAD_BYTES) throw new Error('Payload boyutu geçersiz.');
+      const fec = encodeWithRs(payload, MAGIC_XOR);
       const totalSamples = PREAMBLE_SAMPLES + (SYNC_SYMBOLS + fec.length * SYMBOLS_PER_BYTE) * SAMPLES_PER_SYMBOL;
       const pcm = new Float32Array(totalSamples);
       let outIdx = 0, phase = 0, curAmp = toneAmp(1);
@@ -3235,234 +4122,588 @@
           emitTone(FREQS[t], toneAmp(t), SAMPLES_PER_SYMBOL);
         }
       }
-      const fade = Math.min(EDGE_FADE, Math.floor(totalSamples / 2));
-      for (let i = 0; i < fade; i++) {
-        const g = (i + 1) / fade;
-        pcm[i] *= g; pcm[totalSamples - 1 - i] *= g;
-      }
+      applyEdgeFadeFloat(pcm, totalSamples);
       return pcm;
     }
-    function goertzelPowers(arr, off) {
-      const c0 = GOERTZEL[0], c1 = GOERTZEL[1], c2 = GOERTZEL[2], c3 = GOERTZEL[3];
-      let s10=0,s20=0,s11=0,s21=0,s12=0,s22=0,s13=0,s23=0;
-      const end = off + SAMPLES_PER_SYMBOL;
-      for (let i = off; i < end; i++) {
-        const x = arr[i];
-        let n = x + c0*s10 - s20; s20=s10; s10=n;
-        n = x + c1*s11 - s21; s21=s11; s11=n;
-        n = x + c2*s12 - s22; s22=s12; s12=n;
-        n = x + c3*s13 - s23; s23=s13; s13=n;
-      }
-      return [
-        s10*s10 + s20*s20 - c0*s10*s20,
-        s11*s11 + s21*s21 - c1*s11*s21,
-        s12*s12 + s22*s22 - c2*s12*s22,
-        s13*s13 + s23*s23 - c3*s13*s23
-      ];
-    }
-    function updateMeters(powers, bestIdx, active) {
-      for (let i = 0; i < 4; i++) {
-        const norm = Math.sqrt(Math.max(0, powers[i])) / (SAMPLES_PER_SYMBOL * 40);
-        $('mb' + i).style.height = Math.min(100, Math.max(2, norm * 100)) + '%';
-        $('m' + i).classList.toggle('hit', active && i === bestIdx);
-      }
-    }
-    function appendSamples(samplesInt16Scale) {
-      const needed = rxCount + samplesInt16Scale.length;
-      if (needed > rxBuf.length) {
-        let cap = rxBuf.length * 2; while (cap < needed) cap *= 2;
-        const nb = new Float32Array(cap); nb.set(rxBuf.subarray(0, rxCount)); rxBuf = nb;
-      }
-      rxBuf.set(samplesInt16Scale, rxCount); rxCount = needed;
-    }
-    function consumeSamples(cnt) {
-      if (cnt <= 0) return;
-      if (cnt >= rxCount) { rxCount = 0; return; }
-      rxBuf.copyWithin(0, cnt, rxCount); rxCount -= cnt;
-    }
-    function evalSyncScore(base) {
-      let score = 0;
-      for (let k = 0; k < SYNC_SYMBOLS; k++) {
-        const w = winHist[winHead + base + k * STEPS_PER_SYM];
-        if (w.hasSignal) score += w.norm[SYNC_PATTERN[k]];
-      }
-      return score;
-    }
-    function countSyncMatches(base) {
-      let m = 0;
-      for (let k = 0; k < SYNC_SYMBOLS; k++) {
-        const w = winHist[winHead + base + k * STEPS_PER_SYM];
-        if (w.hasSignal && w.bestSym === SYNC_PATTERN[k]) m++;
-      }
-      return m;
-    }
-    function fineAlignSync(coarse) {
-      let best = coarse, bestScore = -1;
-      const syncDur = SYNC_SYMBOLS * SAMPLES_PER_SYMBOL;
-      for (let d = -Math.min(30, coarse); d <= 30; d += 6) {
-        const cand = coarse + d;
-        if (cand >= 0 && cand + syncDur <= rxCount) {
-          let sc = 0;
-          for (let k = 0; k < SYNC_SYMBOLS; k++) {
-            const p = goertzelPowers(rxBuf, cand + k * SAMPLES_PER_SYMBOL);
-            const tot = p[0] + p[1] + p[2] + p[3];
-            if (tot >= MIN_SIG_POWER) sc += p[SYNC_PATTERN[k]] / tot;
-          }
-          if (sc > bestScore) { bestScore = sc; best = cand; }
-        }
-      }
-      return best;
-    }
-    function demodBytes(start, count) {
-      const out = new Uint8Array(count); let pos = start;
-      for (let b = 0; b < count; b++) {
-        let acc = 0;
-        for (let s = 0; s < SYMBOLS_PER_BYTE; s++) {
-          const p = goertzelPowers(rxBuf, pos); pos += SAMPLES_PER_SYMBOL;
-          let bt = 0;
-          if (p[1] > p[bt]) bt = 1; if (p[2] > p[bt]) bt = 2; if (p[3] > p[bt]) bt = 3;
-          acc = (acc << 2) | SYM_TO_DIBIT[bt];
-        }
-        out[b] = acc & 0xFF;
-      }
-      return out;
-    }
-    function stepSearchSync() {
-      const reqWins = (SYNC_SYMBOLS - 1) * STEPS_PER_SYM + STEPS_PER_SYM + 1;
-      let lastPowers = null, lastBest = 0, lastSig = false;
-      while (nextSearch + SAMPLES_PER_SYMBOL <= rxCount) {
-        const e = goertzelPowers(rxBuf, nextSearch);
-        const tot = e[0] + e[1] + e[2] + e[3];
-        const hasSig = tot >= MIN_SIG_POWER;
-        const norm = [0, 0, 0, 0]; let bestSym = 0;
-        if (tot > 0) for (let i = 0; i < 4; i++) { norm[i] = e[i] / tot; if (e[i] > e[bestSym]) bestSym = i; }
-        lastPowers = e; lastBest = bestSym; lastSig = hasSig;
-        winHist.push({ sampleIndex: nextSearch, norm, bestSym, hasSignal: hasSig });
-        nextSearch += SEARCH_STEP;
 
-        const wLen = winHist.length - winHead;
-        if (wLen >= reqWins) {
-          const base = wLen - reqWins;
-          const sc = evalSyncScore(base);
-          if (sc >= SYNC_SCORE_THR && countSyncMatches(base) >= SYNC_MIN_MATCHES) {
-            let bestOff = 0, bestSc = sc;
-            for (let off = 1; off < STEPS_PER_SYM; off++) {
-              const s2 = evalSyncScore(base + off);
-              if (s2 > bestSc) { bestSc = s2; bestOff = off; }
-            }
-            const coarse = winHist[winHead + base + bestOff].sampleIndex;
-            const fine = fineAlignSync(coarse);
-            consumeSamples(fine + SYNC_SYMBOLS * SAMPLES_PER_SYMBOL);
-            winHist = []; winHead = 0; nextSearch = 0;
-            rxState = 'DECODING_BLOCK_0';
-            $('fskStatus').textContent = 'Sync yakalandı, RS(32,20) çözülüyor...';
-            return true;
-          }
-          const oldest = winHist[winHead++];
-          if (winHead > 256) { winHist = winHist.slice(winHead); winHead = 0; }
-          if (oldest.sampleIndex > SEARCH_STEP * 16) {
-            const disc = oldest.sampleIndex;
-            consumeSamples(disc); nextSearch -= disc;
-            for (let i = winHead; i < winHist.length; i++) winHist[i].sampleIndex -= disc;
-          }
+    function modulatePayload2FskFloat(payload) {
+      if (!payload || payload.length < 1 || payload.length > MAX_PAYLOAD_BYTES) throw new Error('Payload boyutu geçersiz.');
+      const fec = encodeWithRs(payload, MAGIC_XOR_2FSK);
+      const totalSamples = PREAMBLE_SAMPLES_2FSK + (SYNC_SYMBOLS_2FSK + fec.length * SYMBOLS_PER_BYTE_2FSK) * SAMPLES_PER_SYMBOL_2FSK;
+      const pcm = new Float32Array(totalSamples);
+      let outIdx = 0, phase = 0, curAmp = toneAmp2Fsk(0);
+
+      const emitTone = (freq, targetAmp, count) => {
+        const inc = 2.0 * Math.PI * freq / SAMPLE_RATE;
+        const step = (targetAmp - curAmp) / AMP_RAMP;
+        for (let s = 0; s < count; s++) {
+          curAmp = s < AMP_RAMP ? curAmp + step : targetAmp;
+          const v = Math.max(-1, Math.min(1, curAmp * Math.sin(phase)));
+          pcm[outIdx++] = v;
+          phase += inc; if (phase >= 2.0 * Math.PI) phase -= 2.0 * Math.PI;
+        }
+      };
+      const lead = PREAMBLE_SAMPLES_2FSK % SAMPLES_PER_SYMBOL_2FSK;
+      const preSyms = Math.floor(PREAMBLE_SAMPLES_2FSK / SAMPLES_PER_SYMBOL_2FSK); // 30
+      if (lead > 0) emitTone(FREQS_2FSK[0], toneAmp2Fsk(0), lead);
+      for (let i = 0; i < preSyms; i++) { const bit = i & 1; emitTone(FREQS_2FSK[bit], toneAmp2Fsk(bit), SAMPLES_PER_SYMBOL_2FSK); }
+      for (const bit of SYNC_PATTERN_2FSK) emitTone(FREQS_2FSK[bit], toneAmp2Fsk(bit), SAMPLES_PER_SYMBOL_2FSK);
+      for (let i = 0; i < fec.length; i++) {
+        const b = fec[i];
+        for (let sh = 7; sh >= 0; sh--) {
+          const bit = (b >>> sh) & 1;
+          emitTone(FREQS_2FSK[bit], toneAmp2Fsk(bit), SAMPLES_PER_SYMBOL_2FSK);
         }
       }
-      if (lastPowers) updateMeters(lastPowers, lastBest, lastSig);
-      return false;
+      applyEdgeFadeFloat(pcm, totalSamples);
+      return pcm;
     }
-    function stepBlock0() {
-      const blkSamples = RS.BLOCK_SIZE * SYMBOLS_PER_BYTE * SAMPLES_PER_SYMBOL;
-      if (rxCount < blkSamples) return false;
-      const b0 = demodBytes(0, RS.BLOCK_SIZE);
-      const dec0 = RS.decodeBlock(b0);
-      if (!dec0) {
-        consumeSamples(SAMPLES_PER_SYMBOL); nextSearch = 0; winHist = []; winHead = 0;
-        rxState = 'SEARCHING_SYNC'; return true;
+
+    function estimate2FskSeconds(payloadBytes) {
+      const extraBytes = Math.max(0, payloadBytes - (RS.DATA_SIZE - FRAME_HEADER_BYTES));
+      const extraBlocks = Math.floor((extraBytes + RS.DATA_SIZE - 1) / RS.DATA_SIZE);
+      const fecBytes = (1 + extraBlocks) * RS.BLOCK_SIZE;
+      const totalSamples = PREAMBLE_SAMPLES_2FSK +
+        (SYNC_SYMBOLS_2FSK + fecBytes * SYMBOLS_PER_BYTE_2FSK) * SAMPLES_PER_SYMBOL_2FSK;
+      return totalSamples / SAMPLE_RATE;
+    }
+
+    function estimateSeconds(payloadBytes, mode) {
+      return normalizeModMode(mode) === '2FSK'
+        ? estimate2FskSeconds(payloadBytes)
+        : PacketCodec.estimateTransmissionSeconds(payloadBytes);
+    }
+
+    function clear4FskMeters() {
+      for (let i = 0; i < 4; i++) {
+        const bar = $('mb' + i), box = $('m' + i);
+        if (bar) bar.style.height = '2%';
+        if (box) box.classList.remove('hit');
       }
-      const lenHi = dec0[0], lenLo = dec0[1], magic = dec0[2];
-      const payloadLen = (lenHi << 8) | lenLo;
-      if (magic !== ((lenHi ^ lenLo ^ MAGIC_XOR) & 0xFF) || payloadLen < 1 || payloadLen > MAX_PAYLOAD_BYTES) {
-        consumeSamples(SAMPLES_PER_SYMBOL); nextSearch = 0; winHist = []; winHead = 0;
-        rxState = 'SEARCHING_SYNC'; return true;
+    }
+    function clear2FskMeters() {
+      for (let i = 0; i < 2; i++) {
+        const bar = $('mb2_' + i), box = $('m2_' + i);
+        if (bar) bar.style.height = '2%';
+        if (box) box.classList.remove('hit');
       }
-      consumeSamples(blkSamples);
-      expLen = payloadLen;
-      const rem = Math.max(0, payloadLen - (RS.DATA_SIZE - FRAME_HEADER_BYTES));
-      expExtraBlocks = Math.floor((rem + RS.DATA_SIZE - 1) / RS.DATA_SIZE);
-      block0Data = dec0;
-      if (expExtraBlocks === 0) {
-        const pl = dec0.slice(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + payloadLen);
-        emitPayload(pl);
-        block0Data = null; nextSearch = 0; winHist = []; winHead = 0; rxState = 'SEARCHING_SYNC';
+    }
+    function updateMeters4(powers, bestIdx, active) {
+      for (let i = 0; i < 4; i++) {
+        const bar = $('mb' + i), box = $('m' + i);
+        if (!bar || !box) continue;
+        const norm = Math.sqrt(Math.max(0, powers[i])) / (SAMPLES_PER_SYMBOL * 40);
+        bar.style.height = Math.min(100, Math.max(2, norm * 100)) + '%';
+        box.classList.toggle('hit', active && i === bestIdx);
+      }
+    }
+    function updateMeters2(p0, p1, bestBit, active) {
+      const powers = [p0, p1];
+      for (let i = 0; i < 2; i++) {
+        const bar = $('mb2_' + i), box = $('m2_' + i);
+        if (!bar || !box) continue;
+        const norm = Math.sqrt(Math.max(0, powers[i])) / (SAMPLES_PER_SYMBOL_2FSK * 40);
+        bar.style.height = Math.min(100, Math.max(2, norm * 100)) + '%';
+        box.classList.toggle('hit', active && i === bestBit);
+      }
+    }
+
+    function emitPayload(payloadBytes, label) {
+      PacketCodec.decode(payloadBytes)
+        .then(pkt => { if (onPacketCb) onPacketCb(pkt, payloadBytes.length, label); })
+        .catch(err => log(`${label} paket doğrulama hatası: ${err.message}`, 'WARN'));
+    }
+
+    function create4FskDemod(emitFn, updateUi) {
+      let rxState = 'SEARCHING_SYNC';
+      let rxBuf = new Float32Array(65536);
+      let rxCount = 0, nextSearch = 0;
+      let winHist = [], winHead = 0;
+      let expLen = 0, expExtraBlocks = 0, block0Data = null;
+
+      function reset() {
+        rxState = 'SEARCHING_SYNC'; rxCount = 0; nextSearch = 0;
+        winHist = []; winHead = 0; expLen = 0; expExtraBlocks = 0; block0Data = null;
+      }
+      function goertzelPowers(arr, off) {
+        const c0 = GOERTZEL[0], c1 = GOERTZEL[1], c2 = GOERTZEL[2], c3 = GOERTZEL[3];
+        let s10=0,s20=0,s11=0,s21=0,s12=0,s22=0,s13=0,s23=0;
+        const end = off + SAMPLES_PER_SYMBOL;
+        for (let i = off; i < end; i++) {
+          const x = arr[i];
+          let n = x + c0*s10 - s20; s20=s10; s10=n;
+          n = x + c1*s11 - s21; s21=s11; s11=n;
+          n = x + c2*s12 - s22; s22=s12; s12=n;
+          n = x + c3*s13 - s23; s23=s13; s13=n;
+        }
+        return [
+          s10*s10 + s20*s20 - c0*s10*s20,
+          s11*s11 + s21*s21 - c1*s11*s21,
+          s12*s12 + s22*s22 - c2*s12*s22,
+          s13*s13 + s23*s23 - c3*s13*s23
+        ];
+      }
+      function appendSamples(samples) {
+        const needed = rxCount + samples.length;
+        if (needed > rxBuf.length) {
+          let cap = rxBuf.length * 2; while (cap < needed) cap *= 2;
+          const nb = new Float32Array(cap); nb.set(rxBuf.subarray(0, rxCount)); rxBuf = nb;
+        }
+        rxBuf.set(samples, rxCount); rxCount = needed;
+      }
+      function consumeSamples(cnt) {
+        if (cnt <= 0) return;
+        if (cnt >= rxCount) { rxCount = 0; return; }
+        rxBuf.copyWithin(0, cnt, rxCount); rxCount -= cnt;
+      }
+      function evalSyncScore(base) {
+        let score = 0;
+        for (let k = 0; k < SYNC_SYMBOLS; k++) {
+          const w = winHist[winHead + base + k * STEPS_PER_SYM];
+          if (w.hasSignal) score += w.norm[SYNC_PATTERN[k]];
+        }
+        return score;
+      }
+      function countSyncMatches(base) {
+        let m = 0;
+        for (let k = 0; k < SYNC_SYMBOLS; k++) {
+          const w = winHist[winHead + base + k * STEPS_PER_SYM];
+          if (w.hasSignal && w.bestSym === SYNC_PATTERN[k]) m++;
+        }
+        return m;
+      }
+      function fineAlignSync(coarse) {
+        let best = coarse, bestScore = -1;
+        const syncDur = SYNC_SYMBOLS * SAMPLES_PER_SYMBOL;
+        for (let d = -Math.min(30, coarse); d <= 30; d += 6) {
+          const cand = coarse + d;
+          if (cand >= 0 && cand + syncDur <= rxCount) {
+            let sc = 0;
+            for (let k = 0; k < SYNC_SYMBOLS; k++) {
+              const p = goertzelPowers(rxBuf, cand + k * SAMPLES_PER_SYMBOL);
+              const tot = p[0] + p[1] + p[2] + p[3];
+              if (tot >= MIN_SIG_POWER) sc += p[SYNC_PATTERN[k]] / tot;
+            }
+            if (sc > bestScore) { bestScore = sc; best = cand; }
+          }
+        }
+        return best;
+      }
+      function demodBytes(start, count) {
+        const out = new Uint8Array(count); let pos = start;
+        for (let b = 0; b < count; b++) {
+          let acc = 0;
+          for (let s = 0; s < SYMBOLS_PER_BYTE; s++) {
+            const p = goertzelPowers(rxBuf, pos); pos += SAMPLES_PER_SYMBOL;
+            let bt = 0;
+            if (p[1] > p[bt]) bt = 1; if (p[2] > p[bt]) bt = 2; if (p[3] > p[bt]) bt = 3;
+            acc = (acc << 2) | SYM_TO_DIBIT[bt];
+          }
+          out[b] = acc & 0xFF;
+        }
+        return out;
+      }
+      function stepSearchSync() {
+        const reqWins = (SYNC_SYMBOLS - 1) * STEPS_PER_SYM + STEPS_PER_SYM + 1;
+        let lastPowers = null, lastBest = 0, lastSig = false;
+        while (nextSearch + SAMPLES_PER_SYMBOL <= rxCount) {
+          const e = goertzelPowers(rxBuf, nextSearch);
+          const tot = e[0] + e[1] + e[2] + e[3];
+          const hasSig = tot >= MIN_SIG_POWER;
+          const norm = [0, 0, 0, 0]; let bestSym = 0;
+          if (tot > 0) for (let i = 0; i < 4; i++) { norm[i] = e[i] / tot; if (e[i] > e[bestSym]) bestSym = i; }
+          lastPowers = e; lastBest = bestSym; lastSig = hasSig;
+          winHist.push({ sampleIndex: nextSearch, norm, bestSym, hasSignal: hasSig });
+          nextSearch += SEARCH_STEP;
+
+          const wLen = winHist.length - winHead;
+          if (wLen >= reqWins) {
+            const base = wLen - reqWins;
+            const sc = evalSyncScore(base);
+            if (sc >= SYNC_SCORE_THR && countSyncMatches(base) >= SYNC_MIN_MATCHES) {
+              let bestOff = 0, bestSc = sc;
+              for (let off = 1; off < STEPS_PER_SYM; off++) {
+                const s2 = evalSyncScore(base + off);
+                if (s2 > bestSc) { bestSc = s2; bestOff = off; }
+              }
+              const coarse = winHist[winHead + base + bestOff].sampleIndex;
+              const fine = fineAlignSync(coarse);
+              consumeSamples(fine + SYNC_SYMBOLS * SAMPLES_PER_SYMBOL);
+              winHist = []; winHead = 0; nextSearch = 0;
+              rxState = 'DECODING_BLOCK_0';
+              if (updateUi) setElText('fsk4Status', '4-FSK: Sync yakalandı, RS(32,20) çözülüyor...');
+              return true;
+            }
+            const oldest = winHist[winHead++];
+            if (winHead > 256) { winHist = winHist.slice(winHead); winHead = 0; }
+            if (oldest.sampleIndex > SEARCH_STEP * 16) {
+              const disc = oldest.sampleIndex;
+              consumeSamples(disc); nextSearch -= disc;
+              for (let i = winHead; i < winHist.length; i++) winHist[i].sampleIndex -= disc;
+            }
+          }
+        }
+        if (updateUi && lastPowers) updateMeters4(lastPowers, lastBest, lastSig);
+        return false;
+      }
+      function stepBlock0() {
+        const blkSamples = RS.BLOCK_SIZE * SYMBOLS_PER_BYTE * SAMPLES_PER_SYMBOL;
+        if (rxCount < blkSamples) return false;
+        const b0 = demodBytes(0, RS.BLOCK_SIZE);
+        const dec0 = RS.decodeBlock(b0);
+        if (!dec0) {
+          consumeSamples(SAMPLES_PER_SYMBOL); nextSearch = 0; winHist = []; winHead = 0;
+          rxState = 'SEARCHING_SYNC'; return true;
+        }
+        const lenHi = dec0[0], lenLo = dec0[1], magic = dec0[2];
+        const payloadLen = (lenHi << 8) | lenLo;
+        if (magic !== ((lenHi ^ lenLo ^ MAGIC_XOR) & 0xFF) || payloadLen < 1 || payloadLen > MAX_PAYLOAD_BYTES) {
+          consumeSamples(SAMPLES_PER_SYMBOL); nextSearch = 0; winHist = []; winHead = 0;
+          rxState = 'SEARCHING_SYNC'; return true;
+        }
+        consumeSamples(blkSamples);
+        expLen = payloadLen;
+        const rem = Math.max(0, payloadLen - (RS.DATA_SIZE - FRAME_HEADER_BYTES));
+        expExtraBlocks = Math.floor((rem + RS.DATA_SIZE - 1) / RS.DATA_SIZE);
+        block0Data = dec0;
+        if (expExtraBlocks === 0) {
+          const pl = dec0.slice(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + payloadLen);
+          emitFn(pl, '4-FSK');
+          block0Data = null; nextSearch = 0; winHist = []; winHead = 0; rxState = 'SEARCHING_SYNC';
+          if (updateUi) setElText('fsk4Status', state.rx4FskEnabled && state.rxRunning ? '4-FSK: Dinlemede (44.1 kHz)' : '4-FSK: Kapalı');
+          return true;
+        }
+        rxState = 'DECODING_REMAINING';
         return true;
       }
-      rxState = 'DECODING_REMAINING';
-      return true;
-    }
-    function stepRemaining() {
-      const extraBytes = expExtraBlocks * RS.BLOCK_SIZE;
-      const extraSamples = extraBytes * SYMBOLS_PER_BYTE * SAMPLES_PER_SYMBOL;
-      if (rxCount < extraSamples) return false;
-      const inter = demodBytes(0, extraBytes);
-      consumeSamples(extraSamples);
-      const blocks = RS.deinterleaveBlocks(inter, expExtraBlocks);
-      const decs = []; let ok = true;
-      for (const bl of blocks) { const d = RS.decodeBlock(bl); if (!d) { ok = false; break; } decs.push(d); }
-      const b0 = block0Data; block0Data = null;
-      if (ok && b0) {
-        const pl = new Uint8Array(expLen);
-        const first = Math.min(expLen, RS.DATA_SIZE - FRAME_HEADER_BYTES);
-        pl.set(b0.subarray(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + first), 0);
-        let off = first;
-        for (const d of decs) {
-          if (off >= expLen) break;
-          const cp = Math.min(RS.DATA_SIZE, expLen - off);
-          pl.set(d.subarray(0, cp), off); off += cp;
+      function stepRemaining() {
+        const extraBytes = expExtraBlocks * RS.BLOCK_SIZE;
+        const extraSamples = extraBytes * SYMBOLS_PER_BYTE * SAMPLES_PER_SYMBOL;
+        if (rxCount < extraSamples) return false;
+        const inter = demodBytes(0, extraBytes);
+        consumeSamples(extraSamples);
+        const blocks = RS.deinterleaveBlocks(inter, expExtraBlocks);
+        const decs = []; let ok = true;
+        for (const bl of blocks) { const d = RS.decodeBlock(bl); if (!d) { ok = false; break; } decs.push(d); }
+        const b0 = block0Data; block0Data = null;
+        if (ok && b0) {
+          const pl = new Uint8Array(expLen);
+          const first = Math.min(expLen, RS.DATA_SIZE - FRAME_HEADER_BYTES);
+          pl.set(b0.subarray(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + first), 0);
+          let off = first;
+          for (const d of decs) {
+            if (off >= expLen) break;
+            const cp = Math.min(RS.DATA_SIZE, expLen - off);
+            pl.set(d.subarray(0, cp), off); off += cp;
+          }
+          emitFn(pl, '4-FSK');
+        } else {
+          log('4-FSK RS(32,20) düzeltilemeyen hata tespit edildi.', 'WARN');
         }
-        emitPayload(pl);
-      } else {
-        log('4-FSK RS(32,20) düzeltilemeyen hata tespit edildi.', 'WARN');
+        nextSearch = 0; winHist = []; winHead = 0; rxState = 'SEARCHING_SYNC';
+        if (updateUi) setElText('fsk4Status', state.rx4FskEnabled && state.rxRunning ? '4-FSK: Dinlemede (44.1 kHz)' : '4-FSK: Kapalı');
+        return true;
       }
-      nextSearch = 0; winHist = []; winHead = 0; rxState = 'SEARCHING_SYNC';
-      $('fskStatus').textContent = state.rxRunning ? 'RX dinlemede (44.1 kHz)...' : 'RX kapalı.';
-      return true;
+      function process(samples) {
+        if (!samples || samples.length === 0) return;
+        appendSamples(samples);
+        let prog = true;
+        while (prog) {
+          if (rxState === 'SEARCHING_SYNC') prog = stepSearchSync();
+          else if (rxState === 'DECODING_BLOCK_0') prog = stepBlock0();
+          else prog = stepRemaining();
+        }
+      }
+      return { reset, process };
     }
-    function emitPayload(payloadBytes) {
-      PacketCodec.decode(payloadBytes)
-        .then(pkt => { if (onPacketCb) onPacketCb(pkt, payloadBytes.length); })
-        .catch(err => log('4-FSK paket doğrulama hatası: ' + err.message, 'WARN'));
+
+    function create2FskDemod(emitFn, updateUi) {
+      let rxState = 'SEARCHING_SYNC';
+      let rxBuf = new Float32Array(65536);
+      let rxCount = 0, nextSearch = 0;
+      let winHist = [], winHead = 0;
+      let tone1PowerScale = 1.0;
+      let expLen = 0, expExtraBlocks = 0, block0Data = null;
+
+      function reset() {
+        rxState = 'SEARCHING_SYNC'; rxCount = 0; nextSearch = 0;
+        winHist = []; winHead = 0; tone1PowerScale = 1.0;
+        expLen = 0; expExtraBlocks = 0; block0Data = null;
+      }
+      function computeGoertzel2Fsk(arr, off) {
+        const c0 = GOERTZEL_2FSK[0], c1 = GOERTZEL_2FSK[1];
+        let s10=0,s20=0,s11=0,s21=0,energy=0;
+        const end = off + SAMPLES_PER_SYMBOL_2FSK;
+        for (let i = off; i < end; i++) {
+          const x = arr[i];
+          energy += x * x;
+          let n = x + c0*s10 - s20; s20=s10; s10=n;
+          n = x + c1*s11 - s21; s21=s11; s11=n;
+        }
+        const p0 = s10*s10 + s20*s20 - c0*s10*s20;
+        const p1 = s11*s11 + s21*s21 - c1*s11*s21;
+        const inBandRatio = energy > 0 ? (2.0 * (p0 + p1)) / (SAMPLES_PER_SYMBOL_2FSK * energy) : 0;
+        return { p0, p1, inBandRatio };
+      }
+      function appendSamples(samples) {
+        const needed = rxCount + samples.length;
+        if (needed > rxBuf.length) {
+          let cap = rxBuf.length * 2; while (cap < needed) cap *= 2;
+          const nb = new Float32Array(cap); nb.set(rxBuf.subarray(0, rxCount)); rxBuf = nb;
+        }
+        rxBuf.set(samples, rxCount); rxCount = needed;
+      }
+      function consumeSamples(cnt) {
+        if (cnt <= 0) return;
+        if (cnt >= rxCount) { rxCount = 0; return; }
+        rxBuf.copyWithin(0, cnt, rxCount); rxCount -= cnt;
+      }
+      function evalSyncScore(base) {
+        let score = 0;
+        for (let k = 0; k < SYNC_SYMBOLS_2FSK; k++) {
+          const w = winHist[winHead + base + k * STEPS_PER_SYM_2FSK];
+          if (w.hasSignal) score += SYNC_PATTERN_2FSK[k] === 0 ? w.norm0 : w.norm1;
+        }
+        return score;
+      }
+      function countSyncMatches(base) {
+        let m = 0;
+        for (let k = 0; k < SYNC_SYMBOLS_2FSK; k++) {
+          const w = winHist[winHead + base + k * STEPS_PER_SYM_2FSK];
+          if (w.hasSignal && w.bestBit === SYNC_PATTERN_2FSK[k]) m++;
+        }
+        return m;
+      }
+      function fineAlignSync(coarse) {
+        let best = coarse, bestScore = -1;
+        const syncDur = SYNC_SYMBOLS_2FSK * SAMPLES_PER_SYMBOL_2FSK;
+        for (let d = -Math.min(75, coarse); d <= 75; d += 15) {
+          const cand = coarse + d;
+          if (cand >= 0 && cand + syncDur <= rxCount) {
+            let sc = 0;
+            for (let k = 0; k < SYNC_SYMBOLS_2FSK; k++) {
+              const g = computeGoertzel2Fsk(rxBuf, cand + k * SAMPLES_PER_SYMBOL_2FSK);
+              const tot = g.p0 + g.p1;
+              if (tot >= MIN_SIG_POWER_2FSK && g.inBandRatio >= MIN_IN_BAND_RATIO_2FSK) {
+                sc += SYNC_PATTERN_2FSK[k] === 0 ? g.p0 / tot : g.p1 / tot;
+              }
+            }
+            if (sc > bestScore) { bestScore = sc; best = cand; }
+          }
+        }
+        return best;
+      }
+      function estimateTone1PowerScale(syncStart) {
+        let sumP0 = 0, count0 = 0, sumP1 = 0, count1 = 0;
+        for (let k = 0; k < SYNC_SYMBOLS_2FSK; k++) {
+          const g = computeGoertzel2Fsk(rxBuf, syncStart + k * SAMPLES_PER_SYMBOL_2FSK);
+          if (g.p0 + g.p1 <= 0) continue;
+          if (SYNC_PATTERN_2FSK[k] === 0) { sumP0 += g.p0; count0++; }
+          else { sumP1 += g.p1; count1++; }
+        }
+        if (count0 === 0 || count1 === 0) return 1.0;
+        const avgP0 = sumP0 / count0, avgP1 = sumP1 / count1;
+        if (avgP0 <= 1e-6 || avgP1 <= 1e-6) return 1.0;
+        return Math.max(0.25, Math.min(4.0, avgP0 / avgP1));
+      }
+      function demodBytes(start, count) {
+        const out = new Uint8Array(count); let pos = start;
+        for (let b = 0; b < count; b++) {
+          let acc = 0;
+          for (let s = 0; s < SYMBOLS_PER_BYTE_2FSK; s++) {
+            const g = computeGoertzel2Fsk(rxBuf, pos);
+            pos += SAMPLES_PER_SYMBOL_2FSK;
+            const bit = (g.p1 * tone1PowerScale > g.p0) ? 1 : 0;
+            acc = (acc << 1) | bit;
+          }
+          out[b] = acc & 0xFF;
+        }
+        return out;
+      }
+      function stepSearchSync() {
+        const reqWins = (SYNC_SYMBOLS_2FSK - 1) * STEPS_PER_SYM_2FSK + STEPS_PER_SYM_2FSK + 1;
+        let lastG = null, lastBit = 0, lastSig = false;
+        while (nextSearch + SAMPLES_PER_SYMBOL_2FSK <= rxCount) {
+          const g = computeGoertzel2Fsk(rxBuf, nextSearch);
+          const tot = g.p0 + g.p1;
+          const hasSig = tot >= MIN_SIG_POWER_2FSK && g.inBandRatio >= MIN_IN_BAND_RATIO_2FSK;
+          const norm0 = tot > 0 ? g.p0 / tot : 0;
+          const norm1 = tot > 0 ? g.p1 / tot : 0;
+          const bestBit = g.p1 > g.p0 ? 1 : 0;
+          lastG = g; lastBit = bestBit; lastSig = hasSig;
+          winHist.push({ sampleIndex: nextSearch, norm0, norm1, bestBit, hasSignal: hasSig });
+          nextSearch += SEARCH_STEP_2FSK;
+
+          const wLen = winHist.length - winHead;
+          if (wLen >= reqWins) {
+            const base = wLen - reqWins;
+            const sc = evalSyncScore(base);
+            if (sc >= SYNC_SCORE_THR_2FSK && countSyncMatches(base) >= SYNC_MIN_MATCHES_2FSK) {
+              let bestOff = 0, bestSc = sc;
+              for (let off = 1; off < STEPS_PER_SYM_2FSK; off++) {
+                const s2 = evalSyncScore(base + off);
+                if (s2 > bestSc) { bestSc = s2; bestOff = off; }
+              }
+              const coarse = winHist[winHead + base + bestOff].sampleIndex;
+              const fine = fineAlignSync(coarse);
+              tone1PowerScale = estimateTone1PowerScale(fine);
+              consumeSamples(fine + SYNC_SYMBOLS_2FSK * SAMPLES_PER_SYMBOL_2FSK);
+              winHist = []; winHead = 0; nextSearch = 0;
+              rxState = 'DECODING_BLOCK_0';
+              if (updateUi) setElText('fsk2Status', '2-FSK: Sync yakalandı, RS(32,20) çözülüyor...');
+              return true;
+            }
+            const oldest = winHist[winHead++];
+            if (winHead > 256) { winHist = winHist.slice(winHead); winHead = 0; }
+            if (oldest.sampleIndex > SEARCH_STEP_2FSK * 12) {
+              const disc = oldest.sampleIndex;
+              consumeSamples(disc); nextSearch -= disc;
+              for (let i = winHead; i < winHist.length; i++) winHist[i].sampleIndex -= disc;
+            }
+          }
+        }
+        if (updateUi && lastG) updateMeters2(lastG.p0, lastG.p1, lastBit, lastSig);
+        return false;
+      }
+      function stepBlock0() {
+        const blkSamples = RS.BLOCK_SIZE * SYMBOLS_PER_BYTE_2FSK * SAMPLES_PER_SYMBOL_2FSK;
+        if (rxCount < blkSamples) return false;
+        const b0 = demodBytes(0, RS.BLOCK_SIZE);
+        const dec0 = RS.decodeBlock(b0);
+        if (!dec0) {
+          consumeSamples(SAMPLES_PER_SYMBOL_2FSK); nextSearch = 0; winHist = []; winHead = 0;
+          rxState = 'SEARCHING_SYNC'; return true;
+        }
+        const lenHi = dec0[0], lenLo = dec0[1], magic = dec0[2];
+        const payloadLen = (lenHi << 8) | lenLo;
+        if (magic !== ((lenHi ^ lenLo ^ MAGIC_XOR_2FSK) & 0xFF) || payloadLen < 1 || payloadLen > MAX_PAYLOAD_BYTES) {
+          consumeSamples(SAMPLES_PER_SYMBOL_2FSK); nextSearch = 0; winHist = []; winHead = 0;
+          rxState = 'SEARCHING_SYNC'; return true;
+        }
+        consumeSamples(blkSamples);
+        expLen = payloadLen;
+        const rem = Math.max(0, payloadLen - (RS.DATA_SIZE - FRAME_HEADER_BYTES));
+        expExtraBlocks = Math.floor((rem + RS.DATA_SIZE - 1) / RS.DATA_SIZE);
+        block0Data = dec0;
+        if (expExtraBlocks === 0) {
+          const pl = dec0.slice(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + payloadLen);
+          emitFn(pl, '2-FSK');
+          block0Data = null; nextSearch = 0; winHist = []; winHead = 0; rxState = 'SEARCHING_SYNC';
+          if (updateUi) setElText('fsk2Status', state.rx2FskEnabled && state.rxRunning ? '2-FSK: Dinlemede (44.1 kHz)' : '2-FSK: Kapalı');
+          return true;
+        }
+        rxState = 'DECODING_REMAINING';
+        return true;
+      }
+      function stepRemaining() {
+        const extraBytes = expExtraBlocks * RS.BLOCK_SIZE;
+        const extraSamples = extraBytes * SYMBOLS_PER_BYTE_2FSK * SAMPLES_PER_SYMBOL_2FSK;
+        if (rxCount < extraSamples) return false;
+        const inter = demodBytes(0, extraBytes);
+        consumeSamples(extraSamples);
+        const blocks = RS.deinterleaveBlocks(inter, expExtraBlocks);
+        const decs = []; let ok = true;
+        for (const bl of blocks) { const d = RS.decodeBlock(bl); if (!d) { ok = false; break; } decs.push(d); }
+        const b0 = block0Data; block0Data = null;
+        if (ok && b0) {
+          const pl = new Uint8Array(expLen);
+          const first = Math.min(expLen, RS.DATA_SIZE - FRAME_HEADER_BYTES);
+          pl.set(b0.subarray(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + first), 0);
+          let off = first;
+          for (const d of decs) {
+            if (off >= expLen) break;
+            const cp = Math.min(RS.DATA_SIZE, expLen - off);
+            pl.set(d.subarray(0, cp), off); off += cp;
+          }
+          emitFn(pl, '2-FSK');
+        } else {
+          log('2-FSK RS(32,20) düzeltilemeyen hata tespit edildi.', 'WARN');
+        }
+        nextSearch = 0; winHist = []; winHead = 0; rxState = 'SEARCHING_SYNC';
+        if (updateUi) setElText('fsk2Status', state.rx2FskEnabled && state.rxRunning ? '2-FSK: Dinlemede (44.1 kHz)' : '2-FSK: Kapalı');
+        return true;
+      }
+      function process(samples) {
+        if (!samples || samples.length === 0) return;
+        appendSamples(samples);
+        let prog = true;
+        while (prog) {
+          if (rxState === 'SEARCHING_SYNC') prog = stepSearchSync();
+          else if (rxState === 'DECODING_BLOCK_0') prog = stepBlock0();
+          else prog = stepRemaining();
+        }
+      }
+      return { reset, process };
+    }
+
+    const demod4 = create4FskDemod(emitPayload, true);
+    const demod2 = create2FskDemod(emitPayload, true);
+
+    function reset4Fsk() { demod4.reset(); clear4FskMeters(); }
+    function reset2Fsk() { demod2.reset(); clear2FskMeters(); }
+    function resetRx() { reset4Fsk(); reset2Fsk(); }
+    function setRxModes(f4, f2) {
+      const next4 = !!f4, next2 = !!f2;
+      if (rx4Enabled && !next4) reset4Fsk();
+      if (rx2Enabled && !next2) reset2Fsk();
+      rx4Enabled = next4;
+      rx2Enabled = next2;
     }
     function processPcmInt16Scale(samples) {
       if (!samples || samples.length === 0) return;
-      appendSamples(samples);
-      let prog = true;
-      while (prog) {
-        if (rxState === 'SEARCHING_SYNC') prog = stepSearchSync();
-        else if (rxState === 'DECODING_BLOCK_0') prog = stepBlock0();
-        else prog = stepRemaining();
+      if (rx4Enabled) demod4.process(samples);
+      if (rx2Enabled) demod2.process(samples);
+    }
+    function demodulateOffline(samples, mode) {
+      const m = normalizeModMode(mode);
+      const out = [];
+      const collect = (pl, lbl) => out.push({ payload: pl, label: lbl });
+      if (m === '2FSK') {
+        const d = create2FskDemod(collect, false);
+        for (let i = 0; i < samples.length; i += 2048) d.process(samples.subarray(i, Math.min(samples.length, i + 2048)));
+        d.process(new Float32Array(SAMPLES_PER_SYMBOL_2FSK));
+      } else {
+        const d = create4FskDemod(collect, false);
+        for (let i = 0; i < samples.length; i += 2048) d.process(samples.subarray(i, Math.min(samples.length, i + 2048)));
+        d.process(new Float32Array(SAMPLES_PER_SYMBOL));
       }
+      return out;
     }
     return {
-      SAMPLE_RATE, modulatePayloadFloat, processPcmInt16Scale, resetRx,
+      SAMPLE_RATE,
+      SAMPLES_PER_SYMBOL,
+      SAMPLES_PER_SYMBOL_2FSK,
+      modulatePayloadFloat,
+      modulatePayload2FskFloat,
+      modulatePayloadForMode: (payload, mode) => normalizeModMode(mode) === '2FSK' ? modulatePayload2FskFloat(payload) : modulatePayloadFloat(payload),
+      estimate2FskSeconds,
+      estimateSeconds,
+      processPcmInt16Scale,
+      setRxModes,
+      reset4Fsk,
+      reset2Fsk,
+      resetRx,
+      demodulateOffline,
       setPacketHandler(cb) { onPacketCb = cb; }
     };
   })();
 
-  // Handle decoded APK v1 4-FSK packets
-  Modem.setPacketHandler((pkt, wireLen) => {
+  // Handle decoded APK v1 4-FSK / 2-FSK packets
+  function handleDecodedAcousticPacket(pkt, wireLen, modLabel = '4-FSK') {
+    if (!pkt) return;
     const sender = pkt.sender || 'Telsiz';
     const ts = pkt.ts || Date.now();
     if (pkt.type === 'POS') {
       upsertUserPos(sender, pkt.lat, pkt.lon, ts, 'FSK');
-      log(`RX 4-FSK POS [${wireLen} B]: ${sender} (${pkt.lat.toFixed(6)}, ${pkt.lon.toFixed(6)})`);
-      toast(`4-FSK Konum: ${sender}`);
+      log(`RX ${modLabel} POS [${wireLen} B]: ${sender} (${pkt.lat.toFixed(6)}, ${pkt.lon.toFixed(6)})`);
+      toast(`${modLabel} Konum: ${sender}`);
     } else if (pkt.type === 'POI') {
       const iconDef = resolvePoiIcon(pkt.iconCode);
       const id = `fsk-poi-${sender}-${Math.round(pkt.lat*1e5)}-${Math.round(pkt.lon*1e5)}`;
       if (!isDuplicate(id, ts)) {
         upsertObject({ id, kind: 'POI', sender, ts, lat: pkt.lat, lon: pkt.lon, title: pkt.title || iconDef.label, note: pkt.note || '', iconName: iconDef.key, color: iconDef.color, src: 'FSK' }, true);
-        log(`RX 4-FSK POI [${wireLen} B]: ${pkt.title} [${iconDef.key}] (${sender})`);
-        toast(`4-FSK POI: ${pkt.title}`);
+        log(`RX ${modLabel} POI [${wireLen} B]: ${pkt.title} [${iconDef.key}] (${sender})`);
+        toast(`${modLabel} POI: ${pkt.title}`);
       }
     } else if (pkt.type === 'POLYGON' || pkt.type === 'POLYLINE' || pkt.type === 'BEARING_ARROW') {
       const color = parseColor(pkt.colorArgb, pkt.type === 'BEARING_ARROW' ? '#f59e0b' : pkt.type === 'POLYLINE' ? '#38bdf8' : '#dc2626');
@@ -3474,17 +4715,17 @@
       }
       upsertObject(obj, true);
       if (pkt.type === 'POLYGON' && state.geofence.armedId === obj.id) evaluateGeofence();
-      log(`RX 4-FSK ${pkt.type} [${wireLen} B]: ${pkt.title} (${pkt.pts.length} nokta, ${sender})`);
-      toast(`4-FSK ${pkt.type}: ${pkt.title}`);
+      log(`RX ${modLabel} ${pkt.type} [${wireLen} B]: ${pkt.title} (${pkt.pts.length} nokta, ${sender})`);
+      toast(`${modLabel} ${pkt.type}: ${pkt.title}`);
     } else if (pkt.type === 'GEO_FILE') {
       const ext = pkt.fileTypeCode === 0 ? 'kml' : pkt.fileTypeCode === 1 ? 'kmz' : 'gpx';
       const fname = pkt.fileName || `telsiz_dosya.${ext}`;
-      log(`RX 4-FSK GEO_FILE [${wireLen} B]: ${fname} (${pkt.data.length} B, ${sender})`);
-      toast(`4-FSK Dosya alındı: ${fname}`, 5500);
+      log(`RX ${modLabel} GEO_FILE [${wireLen} B]: ${fname} (${pkt.data.length} B, ${sender})`);
+      toast(`${modLabel} Dosya alındı: ${fname}`, 5500);
       const wrap = document.createElement('div');
       wrap.className = 'item';
       const b = new Blob([pkt.data], { type: 'application/octet-stream' });
-      wrap.innerHTML = `<div class="item-head"><b>${esc(fname)}</b><span class="src-badge src-FSK">FSK</span></div><div class="hint">${pkt.data.length} bayt · ${esc(sender)}</div>`;
+      wrap.innerHTML = `<div class="item-head"><b>${esc(fname)}</b><span class="src-badge src-FSK">${esc(modLabel)}</span></div><div class="hint">${pkt.data.length} bayt · ${esc(sender)}</div>`;
       const actRow = document.createElement('div'); actRow.className = 'item-actions';
       const dlBtn = document.createElement('button'); dlBtn.className = 'sm primary'; dlBtn.textContent = 'İndir';
       dlBtn.onclick = () => downloadBlob(fname, b);
@@ -3494,15 +4735,37 @@
         try {
           if (ext === 'kml') importKmlText(txt, fname);
           else importGpxText(txt, fname);
-        } catch (err) { log('4-FSK GeoFile otomatik içe aktarım hatası: ' + err.message, 'WARN'); }
+        } catch (err) { log(`${modLabel} GeoFile otomatik içe aktarım hatası: ` + err.message, 'WARN'); }
       }
       wrap.appendChild(actRow);
       $('fskRxFiles').prepend(wrap);
+    } else if (pkt.type === 'ALERT') {
+      handleIncomingAlert({
+        alertId: pkt.alertId, sender: String(sender).slice(0, 40), target: String(pkt.target || '').slice(0, 40),
+        severity: pkt.severity || 'WARNING', msg: String(pkt.message || ''),
+        lat: pkt.lat, lon: pkt.lon, ts, src: modLabel
+      });
+    } else if (pkt.type === 'QUICK_MESSAGE') {
+      handleIncomingQuickMessage({
+        id: `fsk-${pkt.sender}-${pkt.ts}-${pkt.messageId}`,
+        sender: pkt.sender,
+        target: pkt.target || '',
+        messageId: pkt.messageId,
+        ts: pkt.ts,
+        src: typeof modeLabel === 'function' ? modeLabel(rxMode) : 'FSK'
+      });
+    } else if (pkt.type === 'ALERT_ACK') {
+      handleIncomingAlertAck({
+        alertId: pkt.alertId, sender: String(sender).slice(0, 40), target: String(pkt.target || '').slice(0, 40),
+        note: String(pkt.note || ''), ts, src: modLabel
+      });
     }
-  });
+  }
+  Modem.setPacketHandler(handleDecodedAcousticPacket);
 
   // Streaming resampler (inputRate -> 44100 Hz) + Int16 scaling
   function resampleTo44100Int16(input, inRate) {
+    if (!input || input.length === 0) return new Float32Array(0);
     if (inRate === Modem.SAMPLE_RATE) {
       const out = new Float32Array(input.length);
       for (let i = 0; i < input.length; i++) out[i] = Math.max(-32768, Math.min(32767, input[i] * 32767));
@@ -3526,49 +4789,185 @@
     return out.subarray(0, outLen);
   }
 
+  function formatMicErrorTr(e) {
+    const name = e && e.name ? e.name : '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return 'Mikrofon izni reddedildi. Tarayıcı site ayarlarından mikrofon iznini açın.';
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return 'Mikrofon bulunamadı. Cihazınızda aktif bir mikrofon bağlı olduğundan emin olun.';
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return 'Mikrofon başka bir uygulama tarafından kullanılıyor veya okunamıyor.';
+    }
+    if (name === 'SecurityError') {
+      return 'Güvenlik kısıtı nedeniyle mikrofon açılamadı (HTTPS veya localhost kullanın).';
+    }
+    if (name === 'OverconstrainedError') {
+      return 'Mikrofon istenen ses ayarlarını desteklemiyor.';
+    }
+    return 'Mikrofon açılamadı: ' + ((e && e.message) || 'bilinmeyen hata');
+  }
+
+  function updateFskUi() {
+    const f4 = !!state.rx4FskEnabled;
+    const f2 = !!state.rx2FskEnabled;
+    const activeRx = state.rxRunning;
+    const lblTx = modeLabel(state.txMode);
+
+    if ($('chkRx4Fsk')) $('chkRx4Fsk').checked = f4;
+    if ($('chkRx2Fsk')) $('chkRx2Fsk').checked = f2;
+    if ($('btnTxMode4')) $('btnTxMode4').classList.toggle('active', state.txMode === '4FSK');
+    if ($('btnTxMode2')) $('btnTxMode2').classList.toggle('active', state.txMode === '2FSK');
+    setElText('btnPubMyPosFsk', `Konumu ${lblTx} Gönder`);
+
+    const badge = $('fskBadge');
+    if (badge) {
+      if (state.isTransmitting) {
+        badge.textContent = `TX: ${lblTx}`;
+        badge.className = 'pill warn';
+      } else if (activeRx && f4 && f2) {
+        badge.textContent = 'RX: 4+2';
+        badge.className = 'pill ok';
+      } else if (activeRx && f4) {
+        badge.textContent = 'RX: 4-FSK';
+        badge.className = 'pill ok';
+      } else if (activeRx && f2) {
+        badge.textContent = 'RX: 2-FSK';
+        badge.className = 'pill ok';
+      } else {
+        badge.textContent = 'RX: Kapalı';
+        badge.className = 'pill';
+      }
+    }
+
+    const rateTxt = state.audioCtx ? `${state.audioCtx.sampleRate} Hz→44.1 kHz` : '44.1 kHz';
+    if (state.isTransmitting) {
+      setElText('fsk4Status', `4-FSK: TX sırasında susturuldu`);
+      setElText('fsk2Status', `2-FSK: TX sırasında susturuldu`);
+    } else {
+      setElText('fsk4Status', activeRx && f4 ? `4-FSK: Dinlemede (${rateTxt})` : '4-FSK: Kapalı');
+      setElText('fsk2Status', activeRx && f2 ? `2-FSK: Dinlemede (${rateTxt})` : '2-FSK: Kapalı');
+    }
+
+    if (state.pendingFskFile && state.pendingFskFile.wireLen) {
+      const est = Modem.estimateSeconds(state.pendingFskFile.wireLen, state.txMode);
+      state.pendingFskFile.est = est;
+      setElText('fskFileInfo', `${state.pendingFskFile.pkt.fileName}: ${state.pendingFskFile.rawLen} B ham → ${state.pendingFskFile.wireLen} B sıkışık (~${est.toFixed(1)} sn · ${lblTx})`);
+    }
+  }
+
+  function setTxMode(mode) {
+    state.txMode = normalizeModMode(mode);
+    updateFskUi();
+    log(`TX modu seçildi: ${modeLabel(state.txMode)}`);
+  }
+
   async function ensureAudioCtx() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error('Bu tarayıcı Web Audio API desteklemiyor.');
     if (!state.audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
       try { state.audioCtx = new AC({ sampleRate: Modem.SAMPLE_RATE }); }
       catch (_) { state.audioCtx = new AC(); }
     }
     if (state.audioCtx.state === 'suspended') await state.audioCtx.resume();
     return state.audioCtx;
   }
-  async function transmitFskPacket(pkt, label) {
-    const ctx = await ensureAudioCtx();
-    const wire = await PacketCodec.encode(pkt);
-    const estSec = PacketCodec.estimateTransmissionSeconds(wire.length);
-    const pcm = Modem.modulatePayloadFloat(wire);
-    const buf = ctx.createBuffer(1, pcm.length, Modem.SAMPLE_RATE);
-    buf.getChannelData(0).set(pcm);
 
-    state.isTransmitting = true;
+  function cleanupTxState(ctx) {
+    if (state.txSafetyTimer) { clearTimeout(state.txSafetyTimer); state.txSafetyTimer = null; }
+    state.txSource = null;
+    state.isTransmitting = false;
+    state.txCooldownUntil = Date.now() + 250;
+    state.needsPostTxReset = true;
     Modem.resetRx();
-    $('fskStatus').textContent = `TX: ${label} (${wire.length} B, ~${estSec.toFixed(2)} sn)`;
-    log(`TX 4-FSK: ${label} | ${wire.length} bayt | ~${estSec.toFixed(2)} sn`);
-
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const gain = ctx.createGain();
-    gain.gain.value = Number($('fskVolume').value) || 0.8;
-    src.connect(gain); gain.connect(ctx.destination);
-    src.onended = () => {
-      state.isTransmitting = false;
-      state.txCooldownUntil = Date.now() + 250;
-      Modem.resetRx();
-      $('fskStatus').textContent = state.rxRunning ? `RX dinlemede (${ctx.sampleRate} Hz→44.1 kHz)...` : 'RX kapalı.';
-    };
-    src.start();
+    updateFskUi();
+    if (state.rxRunning && (state.rx4FskEnabled || state.rx2FskEnabled)) {
+      const modes = [state.rx4FskEnabled ? '4-FSK' : '', state.rx2FskEnabled ? '2-FSK' : ''].filter(Boolean).join(' + ');
+      const rateInfo = ctx ? `${ctx.sampleRate} Hz→44.1 kHz` : '44.1 kHz';
+      setElText('fskStatus', `RX soğuma sonrası devam (${modes} · ${rateInfo})...`);
+    } else {
+      setElText('fskStatus', 'RX kapalı.');
+    }
   }
+
+  async function transmitFskPacket(pkt, label, modeOverride) {
+    if (state.isTransmitting) {
+      const msg = 'Zaten bir akustik yayın devam ediyor; bitmesini bekleyin.';
+      toast(msg); log(msg, 'WARN');
+      return;
+    }
+    const mode = normalizeModMode(modeOverride || state.txMode);
+    const lbl = modeLabel(mode);
+    let ctx = null;
+    let started = false;
+    try {
+      state.isTransmitting = true;
+      state.needsPostTxReset = true;
+      Modem.resetRx();
+      updateFskUi();
+
+      ctx = await ensureAudioCtx();
+      const wire = await PacketCodec.encode(pkt);
+      const estSec = Modem.estimateSeconds(wire.length, mode);
+      const pcm = Modem.modulatePayloadForMode(wire, mode);
+      const buf = ctx.createBuffer(1, pcm.length, Modem.SAMPLE_RATE);
+      buf.getChannelData(0).set(pcm);
+
+      setElText('fskStatus', `TX (${lbl}): ${label} (${wire.length} B, ~${estSec.toFixed(2)} sn)`);
+      log(`TX ${lbl}: ${label} | ${wire.length} bayt | ~${estSec.toFixed(2)} sn`);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const gain = ctx.createGain();
+      gain.gain.value = Math.max(0.05, Math.min(1, Number($('fskVolume').value) || 0.8));
+      src.connect(gain); gain.connect(ctx.destination);
+      state.txSource = src;
+
+      let finished = false;
+      const finishOnce = () => {
+        if (finished) return;
+        finished = true;
+        cleanupTxState(ctx);
+      };
+      src.onended = finishOnce;
+      state.txSafetyTimer = setTimeout(() => {
+        if (!finished) {
+          log(`${lbl} TX emniyet zaman aşımı: mikrofon RX tekrar açılıyor.`, 'WARN');
+          try { src.stop(); } catch (_) {}
+          finishOnce();
+        }
+      }, Math.ceil((estSec + 1.5) * 1000));
+
+      src.start();
+      started = true;
+    } catch (e) {
+      if (!started) {
+        if (state.txSafetyTimer) { clearTimeout(state.txSafetyTimer); state.txSafetyTimer = null; }
+        state.txSource = null;
+        state.isTransmitting = false;
+        state.txCooldownUntil = 0;
+        state.needsPostTxReset = false;
+        updateFskUi();
+      }
+      throw e;
+    }
+  }
+
+  $('btnTxMode4').addEventListener('click', () => setTxMode('4FSK'));
+  $('btnTxMode2').addEventListener('click', () => setTxMode('2FSK'));
+
   $('btnPubMyPosFsk').addEventListener('click', () => {
     if (!state.myPos) { toast('Önce konumunuzu ayarlayın.'); return; }
+    const lbl = modeLabel(state.txMode);
     transmitFskPacket({
       type: 'POS', sender: ($('senderName').value.trim() || 'Web-1').slice(0, 40),
       ts: Date.now(), lat: state.myPos.lat, lon: state.myPos.lon
-    }, 'Konum').catch(e => toast('4-FSK TX hata: ' + e.message));
+    }, 'Konum').catch(e => toast(`${lbl} TX hata: ` + e.message));
   });
   function sendObjectFsk(obj) {
+    if (!obj) return;
+    const lbl = modeLabel(state.txMode);
     const sender = ($('senderName').value.trim() || 'Web-1').slice(0, 40);
     const ts = Date.now();
     let pkt;
@@ -3577,48 +4976,78 @@
     } else if (obj.kind === 'POLYGON' || obj.kind === 'POLYLINE' || obj.kind === 'BEARING_ARROW') {
       pkt = { type: obj.kind, sender, ts, title: obj.title, colorArgb: hexToArgbInt(obj.color), pts: obj.pts };
     } else return;
-    transmitFskPacket(pkt, `${obj.kind} ${obj.title}`).catch(e => toast('4-FSK TX hata: ' + e.message));
+    transmitFskPacket(pkt, `${obj.kind} ${obj.title}`).catch(e => toast(`${lbl} TX hata: ` + e.message));
   }
 
-  // GeoFile 4-FSK sender
+  // GeoFile 4-FSK / 2-FSK sender
   $('btnPickFskFile').addEventListener('click', () => $('fileSendFsk').click());
   $('fileSendFsk').addEventListener('change', async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    const ext = f.name.split('.').pop().toLowerCase();
-    const typeCode = ext === 'kml' ? 0 : ext === 'kmz' ? 1 : 2;
-    const data = new Uint8Array(await f.arrayBuffer());
-    const pkt = { type: 'GEO_FILE', sender: ($('senderName').value.trim() || 'Web-1').slice(0, 40), ts: Date.now(), fileTypeCode: typeCode, fileName: f.name, data };
-    const wire = await PacketCodec.encode(pkt);
-    const est = PacketCodec.estimateTransmissionSeconds(wire.length);
-    state.pendingFskFile = { pkt, est, wireLen: wire.length };
-    $('btnSendFskFile').disabled = false;
-    $('fskFileInfo').textContent = `${f.name}: ${data.length} B ham → ${wire.length} B sıkışık (~${est.toFixed(1)} sn hava süresi)`;
-    if (est > 30) toast(`Uyarı: tahmini telsiz süresi ${est.toFixed(1)} sn!`, 5000);
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const ext = (f.name.split('.').pop() || '').toLowerCase();
+      const typeCode = ext === 'kml' ? 0 : ext === 'kmz' ? 1 : 2;
+      const data = new Uint8Array(await f.arrayBuffer());
+      const pkt = { type: 'GEO_FILE', sender: ($('senderName').value.trim() || 'Web-1').slice(0, 40), ts: Date.now(), fileTypeCode: typeCode, fileName: f.name, data };
+      const wire = await PacketCodec.encode(pkt);
+      const est = Modem.estimateSeconds(wire.length, state.txMode);
+      state.pendingFskFile = { pkt, est, wireLen: wire.length, rawLen: data.length };
+      $('btnSendFskFile').disabled = false;
+      updateFskUi();
+      if (est > 30) toast(`Uyarı: tahmini telsiz süresi ${est.toFixed(1)} sn (${modeLabel(state.txMode)})!`, 5000);
+    } catch (err) {
+      toast('Dosya hazırlama hatası: ' + err.message);
+      log('GeoFile hazırlama hatası: ' + err.message, 'ERR');
+    }
   });
   $('btnSendFskFile').addEventListener('click', () => {
     if (!state.pendingFskFile) return;
-    transmitFskPacket(state.pendingFskFile.pkt, state.pendingFskFile.pkt.fileName).catch(e => toast('4-FSK Dosya TX hata: ' + e.message));
+    const lbl = modeLabel(state.txMode);
+    transmitFskPacket(state.pendingFskFile.pkt, state.pendingFskFile.pkt.fileName).catch(e => toast(`${lbl} Dosya TX hata: ` + e.message));
   });
 
-  // Microphone RX lifecycle (Foreground-only battery saving parity)
-  function stopMicRx(reason = '') {
-    if (state.scriptNode) { state.scriptNode.disconnect(); state.scriptNode = null; }
-    if (state.rxGainNode) { state.rxGainNode.disconnect(); state.rxGainNode = null; }
-    if (state.micSource) { state.micSource.disconnect(); state.micSource = null; }
-    if (state.micStream) { state.micStream.getTracks().forEach(t => t.stop()); state.micStream = null; }
+  // Microphone RX lifecycle (Foreground-only battery saving parity; both modes start false in memory)
+  function stopMicRx(reason = '', clearModes = true) {
+    if (state.scriptNode) { try { state.scriptNode.disconnect(); } catch (_) {} state.scriptNode = null; }
+    if (state.rxGainNode) { try { state.rxGainNode.disconnect(); } catch (_) {} state.rxGainNode = null; }
+    if (state.micSource) { try { state.micSource.disconnect(); } catch (_) {} state.micSource = null; }
+    if (state.micStream) { state.micStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} }); state.micStream = null; }
     state.rxRunning = false;
+    state.rxStarting = false;
+    state.needsPostTxReset = false;
     state.resamplePos = 0; state.resamplePrev = 0;
+    if (clearModes) {
+      state.rx4FskEnabled = false;
+      state.rx2FskEnabled = false;
+    }
+    Modem.setRxModes(state.rx4FskEnabled, state.rx2FskEnabled);
     Modem.resetRx();
-    $('fskBadge').textContent = 'RX: Kapalı';
-    $('fskBadge').className = 'pill';
-    $('fskStatus').textContent = reason || 'RX kapalı.';
-    log(reason ? `4-FSK RX durduruldu: ${reason}` : '4-FSK mikrofon RX durduruldu.');
+    updateFskUi();
+    setElText('fskStatus', reason || 'RX kapalı.');
+    log(reason ? `Akustik RX durduruldu: ${reason}` : 'Akustik mikrofon RX durduruldu.');
   }
-  $('btnRxStart').addEventListener('click', async () => {
-    if (state.rxRunning) return;
+
+  async function ensureMicRunning() {
+    if (state.rxRunning || state.rxStarting) return true;
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      const msg = 'Bu tarayıcı veya bağlam mikrofon erişimini (getUserMedia) desteklemiyor. HTTPS veya localhost kullanın.';
+      toast(msg, 5500); log('Mikrofon hatası: ' + msg, 'ERR');
+      setElText('fskStatus', msg);
+      return false;
+    }
+    state.rxStarting = true;
     try {
       const ctx = await ensureAudioCtx();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      if (typeof ctx.createScriptProcessor !== 'function') {
+        throw new Error('Bu tarayıcı ses işleme arayüzünü (ScriptProcessor) desteklemiyor.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      if (!state.rx4FskEnabled && !state.rx2FskEnabled) {
+        stream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        state.rxStarting = false;
+        return false;
+      }
       state.micStream = stream;
       state.micSource = ctx.createMediaStreamSource(stream);
       state.rxGainNode = ctx.createGain();
@@ -3626,29 +5055,101 @@
       state.scriptNode = ctx.createScriptProcessor(2048, 1, 1);
       const mute = ctx.createGain(); mute.gain.value = 0;
       state.scriptNode.onaudioprocess = ev => {
-        if (state.isTransmitting || Date.now() < state.txCooldownUntil) return;
-        const raw = ev.inputBuffer.getChannelData(0);
-        const resampled = resampleTo44100Int16(raw, ctx.sampleRate);
+        if (state.isTransmitting || Date.now() < state.txCooldownUntil) {
+          state.needsPostTxReset = true;
+          return;
+        }
+        if (state.needsPostTxReset) {
+          state.needsPostTxReset = false;
+          state.resamplePos = 0;
+          state.resamplePrev = 0;
+          Modem.resetRx();
+        }
+        if (!state.rx4FskEnabled && !state.rx2FskEnabled) return;
+        const ch = ev && ev.inputBuffer ? ev.inputBuffer.getChannelData(0) : null;
+        if (!ch || ch.length === 0) return;
+        const resampled = resampleTo44100Int16(ch, ctx.sampleRate);
         Modem.processPcmInt16Scale(resampled);
       };
       state.micSource.connect(state.rxGainNode);
       state.rxGainNode.connect(state.scriptNode);
       state.scriptNode.connect(mute); mute.connect(ctx.destination);
       state.resamplePos = 0; state.resamplePrev = 0;
-      Modem.resetRx(); state.rxRunning = true;
-      $('fskBadge').textContent = 'RX: Açık'; $('fskBadge').className = 'pill ok';
-      $('fskStatus').textContent = `RX dinlemede (${ctx.sampleRate} Hz→44.1 kHz)...`;
-      log(`4-FSK mikrofon RX başlatıldı (${ctx.sampleRate} Hz → 44100 Hz).`);
+      Modem.resetRx();
+      Modem.setRxModes(state.rx4FskEnabled, state.rx2FskEnabled);
+      state.rxRunning = true;
+      state.rxStarting = false;
+      updateFskUi();
+      const modes = [state.rx4FskEnabled ? '4-FSK' : '', state.rx2FskEnabled ? '2-FSK' : ''].filter(Boolean).join(' + ');
+      setElText('fskStatus', `RX dinlemede (${modes} · ${ctx.sampleRate} Hz→44.1 kHz)...`);
+      log(`Akustik mikrofon RX başlatıldı: ${modes} (${ctx.sampleRate} Hz → 44100 Hz).`);
+      return true;
     } catch (e) {
-      toast('Mikrofon açılamadı: ' + e.message); log('Mikrofon hatası: ' + e.message, 'ERR');
+      state.rxStarting = false;
+      state.rx4FskEnabled = false;
+      state.rx2FskEnabled = false;
+      Modem.setRxModes(false, false);
+      updateFskUi();
+      const msg = formatMicErrorTr(e);
+      toast(msg, 5500);
+      log('Mikrofon hatası: ' + msg, 'ERR');
+      setElText('fskStatus', msg);
+      return false;
     }
-  });
-  $('btnRxStop').addEventListener('click', () => stopMicRx());
+  }
 
-  // Stop RX when tab hidden / screen off (battery & foreground-only policy)
+  async function applyRxModeToggles() {
+    Modem.setRxModes(state.rx4FskEnabled, state.rx2FskEnabled);
+    if (!state.rx4FskEnabled && !state.rx2FskEnabled) {
+      if (state.rxRunning || state.rxStarting || state.micStream) {
+        stopMicRx('Her iki RX modu da kapatıldı.', true);
+      } else {
+        updateFskUi();
+        setElText('fskStatus', 'RX kapalı.');
+      }
+      return;
+    }
+    if (state.rxRunning) {
+      updateFskUi();
+      const modes = [state.rx4FskEnabled ? '4-FSK' : '', state.rx2FskEnabled ? '2-FSK' : ''].filter(Boolean).join(' + ');
+      const rateTxt = state.audioCtx ? `${state.audioCtx.sampleRate} Hz→44.1 kHz` : '44.1 kHz';
+      setElText('fskStatus', `RX dinlemede (${modes} · ${rateTxt})...`);
+      log(`Aktif RX modları güncellendi: ${modes}`);
+      return;
+    }
+    await ensureMicRunning();
+  }
+
+  // Force memory-only false defaults on startup (ignore browser form autofill/restore)
+  state.rx4FskEnabled = false;
+  state.rx2FskEnabled = false;
+  if ($('chkRx4Fsk')) $('chkRx4Fsk').checked = false;
+  if ($('chkRx2Fsk')) $('chkRx2Fsk').checked = false;
+  Modem.setRxModes(false, false);
+  updateFskUi();
+
+  $('chkRx4Fsk').addEventListener('change', () => {
+    state.rx4FskEnabled = !!$('chkRx4Fsk').checked;
+    applyRxModeToggles();
+  });
+  $('chkRx2Fsk').addEventListener('change', () => {
+    state.rx2FskEnabled = !!$('chkRx2Fsk').checked;
+    applyRxModeToggles();
+  });
+
+  $('btnRxStart').addEventListener('click', () => {
+    if (!state.rx4FskEnabled && !state.rx2FskEnabled) {
+      if (state.txMode === '2FSK') state.rx2FskEnabled = true;
+      else state.rx4FskEnabled = true;
+    }
+    applyRxModeToggles();
+  });
+  $('btnRxStop').addEventListener('click', () => stopMicRx('Kullanıcı tarafından durduruldu.', true));
+
+  // Stop BOTH 4-FSK and 2-FSK RX when tab hidden / screen off (battery & foreground-only policy)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && state.rxRunning) {
-      stopMicRx('Sekme/ekran arka plana geçti (pil tasarrufu).');
+    if (document.visibilityState === 'hidden' && (state.rxRunning || state.rxStarting || state.rx4FskEnabled || state.rx2FskEnabled)) {
+      stopMicRx('Sekme/ekran arka plana geçti (4-FSK ve 2-FSK kapatıldı).', true);
     } else if (document.visibilityState === 'visible') {
       refreshUserAgesAndPopups();
       updateMapScale();
@@ -3656,46 +5157,478 @@
     syncWakeLock();
   });
 
-  // Loopback self-test (tests full Deflate + CRC-16 + RS(32,20) + 4-FSK + optional 48kHz resample + noise)
-  $('btnLoopbackTest').addEventListener('click', async () => {
+  // Loopback self-test for both 4-FSK and 2-FSK (Deflate + CRC-16 + RS(32,20) + optional 48kHz->44.1kHz + noise)
+  async function runLoopbackTest(mode) {
+    const m = normalizeModMode(mode);
+    const lbl = modeLabel(m);
+    const useNoise = !!($('chkLoopNoise') && $('chkLoopNoise').checked);
     try {
       const lat = state.myPos ? state.myPos.lat : 41.0082;
       const lon = state.myPos ? state.myPos.lon : 28.9784;
       const pkt = { type: 'POS', sender: ($('senderName').value.trim() || 'Web-1').slice(0, 40), ts: Date.now(), lat, lon };
       const wire = await PacketCodec.encode(pkt);
-      const pcm44 = Modem.modulatePayloadFloat(wire);
-      const est = PacketCodec.estimateTransmissionSeconds(wire.length);
+      const pcm44 = Modem.modulatePayloadForMode(wire, m);
+      const est = Modem.estimateSeconds(wire.length, m);
       let feed;
-      if ($('chkLoopNoise').checked) {
-        // Upsample 44.1 -> 48 kHz, add light Gaussian-ish noise, then run through real RX resampler!
-        const ratio = 48000 / 44100;
-        const pcm48 = new Float32Array(Math.ceil(pcm44.length * ratio));
-        for (let i = 0; i < pcm48.length; i++) {
-          const pos = i / ratio, idx = Math.floor(pos), frac = pos - idx;
-          const s0 = pcm44[idx] || 0, s1 = pcm44[Math.min(pcm44.length - 1, idx + 1)] || 0;
-          const noise = ((Math.random() + Math.random() - 1) * 0.04);
-          pcm48[i] = s0 + (s1 - s0) * frac + noise;
+      if (useNoise) {
+        const savedPos = state.resamplePos, savedPrev = state.resamplePrev;
+        try {
+          const ratio = 48000 / 44100;
+          const pcm48 = new Float32Array(Math.ceil(pcm44.length * ratio));
+          for (let i = 0; i < pcm48.length; i++) {
+            const pos = i / ratio, idx = Math.floor(pos), frac = pos - idx;
+            const s0 = pcm44[idx] || 0, s1 = pcm44[Math.min(pcm44.length - 1, idx + 1)] || 0;
+            const noise = ((Math.random() + Math.random() - 1) * 0.04);
+            pcm48[i] = s0 + (s1 - s0) * frac + noise;
+          }
+          state.resamplePos = 0; state.resamplePrev = 0;
+          feed = resampleTo44100Int16(pcm48, 48000);
+        } finally {
+          state.resamplePos = savedPos; state.resamplePrev = savedPrev;
         }
-        state.resamplePos = 0; state.resamplePrev = 0;
-        feed = resampleTo44100Int16(pcm48, 48000);
       } else {
         feed = new Float32Array(pcm44.length);
         for (let i = 0; i < pcm44.length; i++) feed[i] = pcm44[i] * 32767;
       }
-      const padded = new Float32Array(feed.length + 378 * 4);
+      const symPad = m === '2FSK' ? Modem.SAMPLES_PER_SYMBOL_2FSK : Modem.SAMPLES_PER_SYMBOL;
+      const padded = new Float32Array(feed.length + symPad * 4);
       padded.set(feed, 0);
-      const wasTx = state.isTransmitting;
-      state.isTransmitting = false; state.txCooldownUntil = 0; Modem.resetRx();
-      for (let i = 0; i < padded.length; i += 2048) {
-        Modem.processPcmInt16Scale(padded.subarray(i, Math.min(padded.length, i + 2048)));
+
+      const hits = Modem.demodulateOffline(padded, m);
+      if (hits.length === 0) {
+        const msg = `${lbl} Loopback BAŞARISIZ: paket çözülemedi (${useNoise ? '48kHz→44.1kHz + gürültü' : 'temiz 44.1kHz'}).`;
+        log(msg, 'WARN'); toast(msg, 4500);
+        return;
       }
-      state.isTransmitting = wasTx;
-      log(`Loopback gönderildi: ${wire.length} B (~${est.toFixed(2)} sn, ${$('chkLoopNoise').checked ? '48kHz->44.1kHz + gürültü' : 'temiz 44.1kHz'})`);
+      for (const h of hits) {
+        const decoded = await PacketCodec.decode(h.payload);
+        handleDecodedAcousticPacket(decoded, h.payload.length, `${lbl}-Loopback`);
+      }
+      log(`${lbl} Loopback başarılı: ${wire.length} B (~${est.toFixed(2)} sn, ${useNoise ? '48kHz→44.1kHz + gürültü' : 'temiz 44.1kHz'})`);
     } catch (e) {
-      log('Loopback hata: ' + e.message, 'ERR'); toast('Loopback hata: ' + e.message);
+      log(`${lbl} Loopback hata: ` + e.message, 'ERR'); toast(`${lbl} Loopback hata: ` + e.message);
     }
-  });
+  }
+  $('btnLoopbackTest').addEventListener('click', () => runLoopbackTest('4FSK'));
+  $('btnLoopbackTest2Fsk').addEventListener('click', () => runLoopbackTest('2FSK'));
+
+  async function runAlertLoopbackTest() {
+    const m = normalizeModMode(state.txMode);
+    const lbl = modeLabel(m);
+    const useNoise = !!($('chkLoopNoise') && $('chkLoopNoise').checked);
+    try {
+      const sender = ($('senderName').value.trim() || 'Web-1').slice(0, 40);
+      const alertId = makeObjectId('lalt');
+      const now = Date.now();
+      const loc = state.myPos ? { lat: state.myPos.lat, lon: state.myPos.lon } : { lat: 41.0082, lon: 28.9784 };
+      const testPkts = [
+        { type: 'ALERT', alertId, sender, target: '', severity: 'CRITICAL', message: 'Test acil durum uyarısı', lat: loc.lat, lon: loc.lon, ts: now },
+        { type: 'ALERT_ACK', alertId, sender, target: sender, note: 'Test ACK alındı', ts: now + 500 }
+      ];
+      for (const pkt of testPkts) {
+        const wire = await PacketCodec.encode(pkt);
+        const pcm44 = Modem.modulatePayloadForMode(wire, m);
+        let feed;
+        if (useNoise) {
+          const savedPos = state.resamplePos, savedPrev = state.resamplePrev;
+          try {
+            const ratio = 48000 / 44100;
+            const pcm48 = new Float32Array(Math.ceil(pcm44.length * ratio));
+            for (let i = 0; i < pcm48.length; i++) {
+              const pos = i / ratio, idx = Math.floor(pos), frac = pos - idx;
+              const s0 = pcm44[idx] || 0, s1 = pcm44[Math.min(pcm44.length - 1, idx + 1)] || 0;
+              pcm48[i] = s0 + (s1 - s0) * frac + ((Math.random() + Math.random() - 1) * 0.04);
+            }
+            state.resamplePos = 0; state.resamplePrev = 0;
+            feed = resampleTo44100Int16(pcm48, 48000);
+          } finally { state.resamplePos = savedPos; state.resamplePrev = savedPrev; }
+        } else {
+          feed = new Float32Array(pcm44.length);
+          for (let i = 0; i < pcm44.length; i++) feed[i] = pcm44[i] * 32767;
+        }
+        const symPad = m === '2FSK' ? Modem.SAMPLES_PER_SYMBOL_2FSK : Modem.SAMPLES_PER_SYMBOL;
+        const padded = new Float32Array(feed.length + symPad * 4);
+        padded.set(feed, 0);
+        const hits = Modem.demodulateOffline(padded, m);
+        if (hits.length === 0) throw new Error(`${pkt.type} çözülemedi (${lbl})`);
+        const dec = await PacketCodec.decode(hits[0].payload);
+        if (dec.type === 'ALERT') {
+          if (dec.alertId !== alertId || dec.severity !== 'CRITICAL' || dec.lat == null) throw new Error('ALERT alan doğrulaması başarısız');
+          log(`✓ ${lbl} 0x07 ALERT Loopback OK (${wire.length} B, severity=${dec.severity}, loc=${dec.lat.toFixed(5)},${dec.lon.toFixed(5)})`);
+        } else if (dec.type === 'ALERT_ACK') {
+          if (dec.alertId !== alertId || dec.note !== 'Test ACK alındı') throw new Error('ALERT_ACK alan doğrulaması başarısız');
+          log(`✓ ${lbl} 0x08 ALERT_ACK Loopback OK (${wire.length} B, note="${dec.note}")`);
+        }
+      }
+      toast(`${lbl} 0x07/0x08 Alert+ACK loopback başarılı!`, 4000);
+    } catch (e) {
+      log(`${lbl} Alert/ACK loopback hata: ` + e.message, 'ERR');
+      toast(`${lbl} Alert/ACK loopback hata: ` + e.message);
+    }
+  }
+  $('btnLoopbackAlert').addEventListener('click', runAlertLoopbackTest);
 })();
+
+  renderQuickMsgGrid();
+  renderRxQuickMsgs();
+  if ($('quickMsgGrid')) {
+    $('quickMsgGrid').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-qmid]');
+      if (!btn) return;
+      triggerQuickMessage(Number(btn.dataset.qmid));
+    });
+  }
+  if ($('btnQuickMsgCancel')) {
+    $('btnQuickMsgCancel').addEventListener('click', () => {
+      cancelQuickMsgCountdown();
+      toast('Hızlı mesaj gönderimi iptal edildi.');
+    });
+  }
+
+  // ---------------- 2s TARGET HIGHLIGHT, GO-TO TARGET & COMPASS ----------------
+  state.navLayer = L.layerGroup().addTo(map);
+  state.highlightLayer = L.layerGroup().addTo(map);
+  state.highlightTimer = null;
+  state.goTo = { active: false, lat: null, lon: null, name: '', kind: '', id: '' };
+  state.compass = {
+    open: false,
+    fullscreen: false,
+    sensorActive: false,
+    sensorSupported: (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window),
+    headingDeg: 0,
+    hasSensorHeading: false,
+    lockMode: 'north',
+    listenerBound: false
+  };
+
+  function getObjectFocusPoint(obj) {
+    if (!obj) return null;
+    if (obj.kind === 'POI' && Number.isFinite(Number(obj.lat)) && Number.isFinite(Number(obj.lon))) {
+      return [Number(obj.lat), Number(obj.lon)];
+    }
+    if (obj.kind === 'BEARING_ARROW') {
+      if (Array.isArray(obj.pts) && obj.pts.length && Array.isArray(obj.pts[0]) && Number.isFinite(Number(obj.pts[0][0])) && Number.isFinite(Number(obj.pts[0][1]))) {
+        return [Number(obj.pts[0][0]), Number(obj.pts[0][1])];
+      }
+      if (Number.isFinite(Number(obj.lat)) && Number.isFinite(Number(obj.lon))) {
+        return [Number(obj.lat), Number(obj.lon)];
+      }
+    }
+    if (Array.isArray(obj.pts) && obj.pts.length) {
+      let sLat = 0, sLon = 0, n = 0;
+      for (const p of obj.pts) {
+        if (Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1]))) {
+          sLat += Number(p[0]); sLon += Number(p[1]); n++;
+        }
+      }
+      if (n > 0) return [sLat / n, sLon / n];
+    }
+    if (Number.isFinite(Number(obj.lat)) && Number.isFinite(Number(obj.lon))) {
+      return [Number(obj.lat), Number(obj.lon)];
+    }
+    return null;
+  }
+
+  function flashTargetHighlight(lat, lon) {
+    const la = Number(lat), lo = Number(lon);
+    if (!Number.isFinite(la) || !Number.isFinite(lo)) return;
+    if (state.highlightTimer) {
+      clearTimeout(state.highlightTimer);
+      state.highlightTimer = null;
+    }
+    state.highlightLayer.clearLayers();
+    const icon = L.divIcon({
+      className: 'sar-target-pulse-wrap',
+      iconSize: [72, 72],
+      iconAnchor: [36, 36],
+      html: '<div class="sar-target-pulse"><svg viewBox="0 0 72 72" aria-hidden="true">' +
+            '<circle cx="36" cy="36" r="30" fill="none" stroke="#000000" stroke-width="6" opacity="0.85"/>' +
+            '<circle cx="36" cy="36" r="30" fill="none" stroke="#facc15" stroke-width="3.5"/>' +
+            '<circle cx="36" cy="36" r="4" fill="#ef4444" stroke="#ffffff" stroke-width="1.5"/>' +
+            '</svg></div>'
+    });
+    L.marker([la, lo], { icon, interactive: false, keyboard: false, zIndexOffset: 2000 }).addTo(state.highlightLayer);
+    state.highlightTimer = setTimeout(() => {
+      state.highlightLayer.clearLayers();
+      state.highlightTimer = null;
+    }, 2050);
+  }
+
+  function getActiveHeadingDeg() {
+    if (state.compass.lockMode === 'north') return 0;
+    return ((Number(state.compass.headingDeg) || 0) % 360 + 360) % 360;
+  }
+
+  function updateGoToOverlay() {
+    const bar = $('goToBar');
+    if (!state.goTo.active) {
+      if (bar) bar.classList.remove('open');
+      state.navLayer.clearLayers();
+      const tm = $('compassTargetMark');
+      if (tm) tm.style.display = 'none';
+      return;
+    }
+    if (!state.myPos || !Number.isFinite(Number(state.myPos.lat)) || !Number.isFinite(Number(state.myPos.lon))) {
+      clearGoToTarget();
+      toast('Hedefe Git için önce kendi konumunuzu alın (GPS veya Konum Seç).', 4500);
+      return;
+    }
+    const myLat = Number(state.myPos.lat), myLon = Number(state.myPos.lon);
+    const tLat = Number(state.goTo.lat), tLon = Number(state.goTo.lon);
+    if (!Number.isFinite(tLat) || !Number.isFinite(tLon)) {
+      clearGoToTarget();
+      return;
+    }
+
+    const distM = calcDistance(myLat, myLon, tLat, tLon);
+    const brg = calcBearing(myLat, myLon, tLat, tLon);
+    const dirTr = compassDir(brg);
+    const refHeading = getActiveHeadingDeg();
+    const relDeg = ((brg - refHeading) % 360 + 360) % 360;
+
+    state.navLayer.clearLayers();
+    L.polyline([[myLat, myLon], [tLat, tLon]], {
+      color: '#0f172a', weight: 6, opacity: 0.78, dashArray: '10,8', interactive: false
+    }).addTo(state.navLayer);
+    L.polyline([[myLat, myLon], [tLat, tLon]], {
+      color: '#facc15', weight: 3.2, opacity: 0.98, dashArray: '10,8', interactive: false
+    }).addTo(state.navLayer);
+    L.circleMarker([tLat, tLon], {
+      radius: 8, color: '#0f172a', weight: 2.5, fillColor: '#facc15', fillOpacity: 0.9, interactive: false
+    }).addTo(state.navLayer);
+
+    if (bar) {
+      bar.classList.add('open');
+      setElText('goToTitle', state.goTo.name || 'Hedef');
+      setElText('goToMetrics', `${fmtDist(distM)} · ${fmtBearing(brg)} ${dirTr}`);
+      const subText = state.compass.lockMode === 'heading'
+        ? (state.compass.hasSensorHeading ? `Bağıl ok (Sensör ${Math.round(refHeading)}°)` : `Bağıl ok (Manuel ${Math.round(refHeading)}°)`)
+        : 'Kuzey bazlı yön (Kilitli)';
+      setElText('goToSub', subText);
+      const arrow = $('goToArrowSvg');
+      if (arrow) arrow.style.transform = `rotate(${relDeg.toFixed(1)}deg)`;
+    }
+
+    const tm = $('compassTargetMark');
+    if (tm) {
+      tm.style.display = '';
+      tm.setAttribute('transform', `rotate(${brg.toFixed(1)} 100 100)`);
+    }
+  }
+
+  function clearGoToTarget() {
+    state.goTo = { active: false, lat: null, lon: null, name: '', kind: '', id: '' };
+    state.navLayer.clearLayers();
+    const bar = $('goToBar');
+    if (bar) bar.classList.remove('open');
+    const tm = $('compassTargetMark');
+    if (tm) tm.style.display = 'none';
+  }
+
+  function goToTarget(lat, lon, name, kind, id) {
+    const tLat = Number(lat), tLon = Number(lon);
+    if (!Number.isFinite(tLat) || !Number.isFinite(tLon)) {
+      toast('Geçersiz hedef koordinatı.');
+      return;
+    }
+    if (!state.myPos || !Number.isFinite(Number(state.myPos.lat)) || !Number.isFinite(Number(state.myPos.lon))) {
+      map.setView([tLat, tLon], Math.max(map.getZoom(), 15));
+      flashTargetHighlight(tLat, tLon);
+      toast('Hedefe Git için önce kendi konumunuzu alın (GPS veya "Konumum" seçimi).', 4800);
+      return;
+    }
+    state.goTo = {
+      active: true,
+      lat: tLat,
+      lon: tLon,
+      name: String(name || 'Hedef').slice(0, 80),
+      kind: String(kind || ''),
+      id: String(id || '')
+    };
+    updateGoToOverlay();
+    try {
+      const b = L.latLngBounds([[state.myPos.lat, state.myPos.lon], [tLat, tLon]]);
+      map.fitBounds(b, { padding: [52, 52], maxZoom: 16 });
+    } catch (e) {
+      map.setView([tLat, tLon], Math.max(map.getZoom(), 15));
+    }
+    flashTargetHighlight(tLat, tLon);
+  }
+
+  function renderCompassUi() {
+    const h = ((Number(state.compass.headingDeg) || 0) % 360 + 360) % 360;
+    const hRounded = Math.round(h) % 360;
+    setElText('compassHeadingText', `${String(hRounded).padStart(3, '0')}° ${compassDir(hRounded)}`);
+    const ring = $('compassRing');
+    if (ring) {
+      const rot = state.compass.lockMode === 'heading' ? -h : 0;
+      ring.setAttribute('transform', `rotate(${rot.toFixed(1)} 100 100)`);
+    }
+    const lockBtn = $('btnCompassLock');
+    if (lockBtn) {
+      lockBtn.textContent = state.compass.lockMode === 'north' ? 'Kuzey Kilidi' : 'Yön Kilidi';
+      lockBtn.classList.toggle('active', state.compass.lockMode === 'north');
+    }
+    const slider = $('compassManualSlider');
+    if (slider && !state.compass.sensorActive) slider.value = String(hRounded);
+    setElText('compassManualVal', `${hRounded}°`);
+    const status = $('compassStatus');
+    if (status) {
+      if (state.compass.sensorActive && state.compass.hasSensorHeading) {
+        status.textContent = state.compass.lockMode === 'heading' ? 'Sensör aktif · Yön kilidi' : 'Sensör aktif · Kuzey kilidi';
+      } else if (!state.compass.sensorSupported) {
+        status.textContent = 'Pusula sensörü yok · Manuel kaydırıcı veya kuzey modu';
+      } else if (state.compass.lockMode === 'heading') {
+        status.textContent = 'Manuel baş açısı aktif';
+      } else {
+        status.textContent = 'Kuzey modu aktif (sensör bekleniyor)';
+      }
+    }
+    if (state.goTo.active) updateGoToOverlay();
+  }
+
+  function handleDeviceOrientation(ev) {
+    if (!ev) return;
+    let heading = null;
+    if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
+      heading = ev.webkitCompassHeading;
+    } else if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
+      heading = (360 - ev.alpha) % 360;
+    }
+    if (heading === null) return;
+    state.compass.headingDeg = ((heading % 360) + 360) % 360;
+    state.compass.hasSensorHeading = true;
+    renderCompassUi();
+  }
+
+  function bindOrientationListener() {
+    if (state.compass.listenerBound) return;
+    const evtName = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+    window.addEventListener(evtName, handleDeviceOrientation, true);
+    state.compass.listenerBound = true;
+    state.compass.sensorActive = true;
+    const btn = $('btnCompassSensor');
+    if (btn) { btn.textContent = 'Sensör Açık'; btn.classList.add('active'); }
+    renderCompassUi();
+  }
+
+  function requestCompassSensor() {
+    if (!state.compass.sensorSupported) {
+      toast('Bu cihaz/tarayıcı pusula sensörünü desteklemiyor. Manuel kaydırıcıyı kullanın.');
+      renderCompassUi();
+      return;
+    }
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then(res => {
+        if (res === 'granted') {
+          state.compass.lockMode = 'heading';
+          bindOrientationListener();
+        } else {
+          toast('Pusula izni verilmedi. Manuel kaydırıcı veya kuzey modu kullanılacak.');
+          renderCompassUi();
+        }
+      }).catch(() => {
+        toast('Pusula izni alınamadı (HTTPS gerekebilir). Manuel kaydırıcı kullanılabilir.');
+        renderCompassUi();
+      });
+    } else {
+      state.compass.lockMode = 'heading';
+      bindOrientationListener();
+    }
+  }
+
+  function toggleCompassOverlay(forceOpen) {
+    const el = $('compassOverlay');
+    if (!el) return;
+    const next = typeof forceOpen === 'boolean' ? forceOpen : !state.compass.open;
+    state.compass.open = next;
+    el.classList.toggle('open', next);
+    const qBtn = $('btnQuickCompass');
+    if (qBtn) qBtn.classList.toggle('active-mode', next);
+    if (next) renderCompassUi();
+  }
+
+  if ($('btnGoToClose')) $('btnGoToClose').addEventListener('click', clearGoToTarget);
+  if ($('btnQuickCompass')) $('btnQuickCompass').addEventListener('click', () => toggleCompassOverlay());
+  if ($('btnCompassClose')) $('btnCompassClose').addEventListener('click', () => {
+    state.compass.fullscreen = false;
+    if ($('compassOverlay')) $('compassOverlay').classList.remove('fullscreen');
+    if ($('btnCompassFull')) $('btnCompassFull').textContent = 'Tam Ekran';
+    toggleCompassOverlay(false);
+  });
+  if ($('btnCompassFull')) $('btnCompassFull').addEventListener('click', () => {
+    state.compass.fullscreen = !state.compass.fullscreen;
+    if ($('compassOverlay')) $('compassOverlay').classList.toggle('fullscreen', state.compass.fullscreen);
+    $('btnCompassFull').textContent = state.compass.fullscreen ? 'Kompakt' : 'Tam Ekran';
+  });
+  if ($('btnCompassSensor')) $('btnCompassSensor').addEventListener('click', requestCompassSensor);
+  if ($('btnCompassLock')) $('btnCompassLock').addEventListener('click', () => {
+    state.compass.lockMode = state.compass.lockMode === 'north' ? 'heading' : 'north';
+    renderCompassUi();
+  });
+  if ($('compassManualSlider')) $('compassManualSlider').addEventListener('input', e => {
+    const v = Number(e.target.value);
+    if (!Number.isFinite(v)) return;
+    state.compass.sensorActive = false;
+    state.compass.hasSensorHeading = false;
+    state.compass.headingDeg = ((v % 360) + 360) % 360;
+    state.compass.lockMode = 'heading';
+    renderCompassUi();
+  });
 </script>
+
+<div id="goToBar" role="status" aria-live="polite">
+  <div id="goToArrowWrap" title="Hedefe göre bağıl yön oku">
+    <svg id="goToArrowSvg" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 2 L19 20 L12 16 L5 20 Z" fill="#facc15" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div id="goToInfo">
+    <div id="goToTitle">Hedef</div>
+    <div id="goToMetrics">— · —°</div>
+    <div id="goToSub">Kuzey bazlı yön</div>
+  </div>
+  <button type="button" id="btnGoToClose">Kapat</button>
+</div>
+
+<div id="compassOverlay" aria-label="Pusula ve yön kilidi">
+  <div class="cmp-head">
+    <b>Pusula</b>
+    <div class="cmp-head-btns">
+      <button type="button" class="cmp-btn" id="btnCompassFull" title="Tam ekran / kompakt">Tam Ekran</button>
+      <button type="button" class="cmp-btn danger" id="btnCompassClose" title="Pusula panelini kapat">✕</button>
+    </div>
+  </div>
+  <div id="compassDialWrap">
+    <svg id="compassDialSvg" viewBox="0 0 200 200" aria-hidden="true">
+      <circle cx="100" cy="100" r="94" fill="#0f172a" stroke="#334155" stroke-width="3"/>
+      <g id="compassRing">
+        <circle cx="100" cy="100" r="84" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="2 6"/>
+        <text x="100" y="28" text-anchor="middle" fill="#ef4444" font-size="18" font-weight="800">K</text>
+        <text x="174" y="106" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">D</text>
+        <text x="100" y="183" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">G</text>
+        <text x="26" y="106" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">B</text>
+        <line x1="100" y1="36" x2="100" y2="48" stroke="#ef4444" stroke-width="3"/>
+        <line x1="100" y1="152" x2="100" y2="164" stroke="#94a3b8" stroke-width="2"/>
+        <line x1="36" y1="100" x2="48" y2="100" stroke="#94a3b8" stroke-width="2"/>
+        <line x1="152" y1="100" x2="164" y2="100" stroke="#94a3b8" stroke-width="2"/>
+        <polygon id="compassTargetMark" points="100,14 93,26 107,26" fill="#facc15" stroke="#0f172a" stroke-width="1" style="display:none;"/>
+      </g>
+      <polygon points="100,44 108,100 100,92 92,100" fill="#ef4444" stroke="#ffffff" stroke-width="0.8"/>
+      <polygon points="100,156 108,100 100,108 92,100" fill="#e2e8f0" stroke="#334155" stroke-width="0.8"/>
+      <circle cx="100" cy="100" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
+    </svg>
+  </div>
+  <div id="compassHeadingText">000° K</div>
+  <div id="compassStatus">Kuzey modu aktif (sensör bekleniyor)</div>
+  <div id="compassControls">
+    <button type="button" class="cmp-btn" id="btnCompassSensor">Sensör Aç</button>
+    <button type="button" class="cmp-btn active" id="btnCompassLock">Kuzey Kilidi</button>
+  </div>
+  <div id="compassManualWrap">
+    <label for="compassManualSlider"><span>Manuel Baş Açısı</span><span id="compassManualVal">0°</span></label>
+    <input type="range" id="compassManualSlider" min="0" max="359" value="0" />
+  </div>
+</div>
 </body>
 </html>
