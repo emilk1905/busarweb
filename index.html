@@ -178,8 +178,9 @@
       0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,.65), 0 6px 20px rgba(0,0,0,.55); }
       50% { box-shadow: 0 0 0 8px rgba(239,68,68,0), 0 6px 20px rgba(0,0,0,.55); }
     }
-    #remoteAlertBanner {
-      position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 860;
+        #remoteAlertBanner {
+      position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 880;
+
       display: none; flex-direction: column; gap: 6px; width: 340px; max-width: calc(100% - 24px);
       padding: 10px 12px; border-radius: 6px; border: 1px solid var(--warn);
       background: rgba(15, 20, 27, 0.96); box-shadow: 0 10px 28px rgba(0,0,0,.65);
@@ -221,7 +222,31 @@
       display: flex; justify-content: space-between; align-items: center;
       font-size: 13px; font-weight: 700;
     }
-    .od-body { padding: 10px 12px 12px; }
+        .od-body { padding: 10px 12px 12px; }
+    /* User Quick Message / Alert Modal */
+    #userActionBackdrop {
+      display: none; position: fixed; inset: 0; z-index: 1120;
+      background: rgba(0,0,0,.58); align-items: center; justify-content: center;
+      padding: 12px;
+    }
+    #userActionBackdrop.open { display: flex; }
+    #userActionDialog {
+      width: 360px; max-width: 100%; max-height: 92dvh; overflow-y: auto;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.65);
+    }
+    #userActionDialog .od-body { display: flex; flex-direction: column; gap: 6px; }
+    .ua-target-pill {
+      background: #0b0f14; border: 1px solid var(--border); border-radius: 4px;
+      padding: 6px 8px; font-size: 12px; color: var(--text); word-break: break-word;
+    }
+    #uaAlertTarget[readonly] { background: #0b0f14; color: #cbd5e1; opacity: .9; }
+    .ua-popup-actions { display: flex; gap: 5px; margin-top: 7px; flex-wrap: wrap; }
+    .ua-popup-actions button {
+      padding: 4px 8px; font-size: 11px; border: 0; border-radius: 3px;
+      color: #fff; font-weight: 600; cursor: pointer;
+    }
+
 
     /* POI Icon Picker Grid (5 x 2 = 10 PoiIconType) */
     .icon-grid {
@@ -574,12 +599,53 @@
   #compassManualWrap { width: 100%; display: flex; flex-direction: column; gap: 3px; }
   #compassManualWrap label { font-size: 10.5px; color: #cbd5e1; display: flex; justify-content: space-between; }
   #compassManualSlider { width: 100%; accent-color: #38bdf8; cursor: pointer; }
-  @media (max-width: 768px) {
+    @media (max-width: 768px) {
     #goToBar { top: auto; bottom: 58px; left: 50%; width: calc(100% - 20px); min-width: 0; }
     #goToTitle { max-width: 150px; }
     #compassOverlay:not(.fullscreen) { top: auto; bottom: 58px; right: 10px; width: 205px; }
   }
+
+  /* === Güneş/Ay & Open-Meteo Kompakt Panel === */
+  #envWidget {
+    position: absolute; bottom: 26px; right: 10px; z-index: 804;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+    pointer-events: none; max-width: calc(100% - 20px);
+  }
+  .env-bar {
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    justify-content: flex-end; pointer-events: auto;
+  }
+  button.env-chip {
+    background: rgba(15, 20, 27, 0.92); color: var(--text);
+    border: 1px solid var(--border); border-radius: 4px;
+    padding: 3px 7px; font-size: 10.5px; font-weight: 600; line-height: 1.2;
+    cursor: pointer; white-space: nowrap; min-height: 0;
+    box-shadow: 0 2px 6px rgba(0,0,0,.45);
+  }
+  button.env-chip:hover { background: #233041; border-color: #64748b; }
+  button.env-chip.hidden { display: none; }
+  #envDetail {
+    display: none; pointer-events: auto; width: 236px; max-width: calc(100vw - 24px);
+    background: rgba(15, 20, 27, 0.96); border: 1px solid var(--border);
+    border-radius: 4px; padding: 8px 9px; font-size: 11px; line-height: 1.4;
+    color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.55);
+  }
+  #envDetail.open { display: block; }
+  .env-sec-title {
+    font-size: 10px; font-weight: 700; color: #7dd3fc; letter-spacing: .3px;
+    border-top: 1px solid var(--border); margin-top: 6px; padding-top: 4px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .env-sec-title:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  .env-grid { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin-top: 3px; }
+  .env-lbl { color: var(--muted); }
+  .env-val { text-align: right; font-weight: 600; color: var(--text); }
+  @media (max-width: 768px) {
+    #envWidget { bottom: 24px; right: 10px; }
+    button.env-chip { min-height: 26px; padding: 3px 7px; font-size: 10.5px; }
+  }
   </style>
+
 </head>
 <body>
 
@@ -677,8 +743,9 @@
       <div class="hint">Sektör izlemeyi sağ üstteki <b>Sektörler</b> panelindeki <b>İzle</b> butonuyla başlatın (2 m / 2 sn GPS). Sektör poligonunun kendisi MQTT ve 4-FSK ile APK uyumlu paylaşılır.</div>
     </div>
 
-    <div class="card">
+        <div class="card" id="alertCard">
       <h3>Ekip Uyarısı &amp; ACK (MQTT / FSK)</h3>
+
       <div class="row" style="margin-top:0;">
         <div>
           <label style="margin-top:0;">Hedef (boş = herkes)</label>
@@ -1021,6 +1088,78 @@
       <div class="layer-grid" id="layerGrid"></div>
     </div>
   </div>
+<div id="goToBar" role="status" aria-live="polite">
+  <div id="goToArrowWrap" title="Hedefe göre bağıl yön oku">
+    <svg id="goToArrowSvg" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 2 L19 20 L12 16 L5 20 Z" fill="#facc15" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div id="goToInfo">
+    <div id="goToTitle">Hedef</div>
+    <div id="goToMetrics">— · —°</div>
+    <div id="goToSub">Kuzey bazlı yön</div>
+  </div>
+  <button type="button" id="btnGoToClose">Kapat</button>
+</div>
+
+<div id="compassOverlay" aria-label="Pusula ve yön kilidi">
+  <div class="cmp-head">
+    <b>Pusula</b>
+    <div class="cmp-head-btns">
+      <button type="button" class="cmp-btn" id="btnCompassFull" title="Tam ekran / kompakt">Tam Ekran</button>
+      <button type="button" class="cmp-btn danger" id="btnCompassClose" title="Pusula panelini kapat">✕</button>
+    </div>
+  </div>
+  <div id="compassDialWrap">
+    <svg id="compassDialSvg" viewBox="0 0 200 200" aria-hidden="true">
+      <circle cx="100" cy="100" r="94" fill="#0f172a" stroke="#334155" stroke-width="3"/>
+      <g id="compassRing">
+        <circle cx="100" cy="100" r="84" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="2 6"/>
+        <text x="100" y="28" text-anchor="middle" fill="#ef4444" font-size="18" font-weight="800">K</text>
+        <text x="174" y="106" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">D</text>
+        <text x="100" y="183" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">G</text>
+        <text x="26" y="106" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">B</text>
+        <line x1="100" y1="36" x2="100" y2="48" stroke="#ef4444" stroke-width="3"/>
+        <line x1="100" y1="152" x2="100" y2="164" stroke="#94a3b8" stroke-width="2"/>
+        <line x1="36" y1="100" x2="48" y2="100" stroke="#94a3b8" stroke-width="2"/>
+        <line x1="152" y1="100" x2="164" y2="100" stroke="#94a3b8" stroke-width="2"/>
+        <polygon id="compassTargetMark" points="100,14 93,26 107,26" fill="#facc15" stroke="#0f172a" stroke-width="1" style="display:none;"/>
+      </g>
+      <polygon points="100,44 108,100 100,92 92,100" fill="#ef4444" stroke="#ffffff" stroke-width="0.8"/>
+      <polygon points="100,156 108,100 100,108 92,100" fill="#e2e8f0" stroke="#334155" stroke-width="0.8"/>
+      <circle cx="100" cy="100" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
+    </svg>
+  </div>
+  <div id="compassHeadingText">000° K</div>
+  <div id="compassStatus">Kuzey modu aktif (sensör bekleniyor)</div>
+  <div id="compassControls">
+    <button type="button" class="cmp-btn" id="btnCompassSensor">Sensör Aç</button>
+    <button type="button" class="cmp-btn active" id="btnCompassLock">Kuzey Kilidi</button>
+  </div>
+    <div id="compassManualWrap">
+    <label for="compassManualSlider"><span>Manuel Baş Açısı</span><span id="compassManualVal">0°</span></label>
+    <input type="range" id="compassManualSlider" min="0" max="359" value="0" />
+  </div>
+</div>
+
+  <div id="envWidget" aria-label="Güneş, Ay ve hava durumu">
+    <div id="envDetail">
+      <div class="env-sec-title">
+        <span>Güneş &amp; Ay (Çevrimdışı)</span>
+        <span id="envCoordLabel" style="color:var(--muted);font-weight:400;"></span>
+      </div>
+      <div id="envAstroBlock" class="env-grid"></div>
+      <div id="envWeatherSection" style="display:none;">
+        <div class="env-sec-title"><span>Hava Durumu (Open-Meteo)</span></div>
+        <div id="envWeatherBlock" class="env-grid"></div>
+      </div>
+    </div>
+    <div class="env-bar">
+      <button type="button" id="envWeatherChip" class="env-chip hidden" title="Hava durumu ayrıntısı"></button>
+      <button type="button" id="envAstroChip" class="env-chip" title="Güneş ve Ay ayrıntısı">☀ --:--</button>
+    </div>
+  </div>
+
 </div>
 
 <!-- MINI OBJECT CREATE / EDIT DIALOG -->
@@ -1042,9 +1181,51 @@
       <div id="odShapeNoteHint" class="hint" style="display:none;">Not alanı yerelde tutulur; APK v1 MQTT <code>shape</code> şeması not taşımaz.</div>
       <label>Renk (MQTT ve 4-FSK şekil rengi olarak paylaşılır)</label>
       <input id="odColor" type="color" value="#dc2626" style="height:34px;padding:2px;" />
-      <div class="btn-grid" style="margin-top:12px;">
+            <div class="btn-grid" style="margin-top:12px;">
         <button id="btnObjDialogSave" class="primary">Kaydet &amp; MQTT Gönder</button>
         <button id="btnObjDialogCancel">İptal</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- USER QUICK MESSAGE / ALERT MODAL -->
+<div id="userActionBackdrop" role="dialog" aria-modal="true" aria-labelledby="userActionTitle">
+  <div id="userActionDialog">
+    <div class="od-head">
+      <span id="userActionTitle">Kullanıcı İşlemi</span>
+      <button type="button" id="btnUserActionClose" class="sm" aria-label="Kapat">✕</button>
+    </div>
+    <div class="od-body">
+      <div id="uaMsgPane" style="display:none;">
+        <div class="ua-target-pill">Alıcı: <b id="uaMsgTargetLabel">—</b></div>
+        <div id="uaQmCountdownBar" class="qm-cd">
+          <span id="uaQmCountdownText">FSK gönderiliyor...</span>
+          <button type="button" id="btnUaQmCancel" class="sm" style="background:#dc2626;color:#fff;border:none;padding:3px 8px;">İptal</button>
+        </div>
+        <div id="uaQuickMsgGrid" class="qm-grid"></div>
+      </div>
+      <div id="uaAlertPane" style="display:none;">
+        <label style="margin-top:0;">Alıcı (sabit)</label>
+        <input id="uaAlertTarget" type="text" maxlength="40" readonly />
+        <label>Seviye</label>
+        <select id="uaAlertSeverity">
+          <option value="CRITICAL" selected>CRITICAL (Acil)</option>
+          <option value="WARNING">WARNING (Uyarı)</option>
+          <option value="INFO">INFO (Bilgi)</option>
+        </select>
+        <label>Uyarı Mesajı (maks 400 karakter)</label>
+        <textarea id="uaAlertMsg" maxlength="400" placeholder="Acil durum veya ekip talimatı..."></textarea>
+        <label>Konum Ekle (opsiyonel)</label>
+        <select id="uaAlertLocMode">
+          <option value="none">Konumsuz</option>
+          <option value="my" selected>Mevcut Konumum (varsa)</option>
+          <option value="center">Harita Merkezi</option>
+        </select>
+        <div class="btn-grid" style="margin-top:8px;">
+          <button type="button" id="btnUaSendAlertMqtt" class="danger">MQTT Uyarı Gönder</button>
+          <button type="button" id="btnUaSendAlertFsk" class="fsk">FSK Uyarı Gönder</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1235,7 +1416,9 @@
     measurePts: [],
     mbStart: null,
     mbEnd: null,
-    pendingDialog: null,
+        pendingDialog: null,
+    uaModalMode: null,
+    uaTargetSender: '',
     selectedIconKey: 'CUSTOM',
     currentLayerId: 'esri_world_imagery',
     activeBaseLayer: null,
@@ -1494,7 +1677,8 @@
   });
   new QuickToolsControl().addTo(map);
 
-  ['btnLayers', 'btnMenuMobile', 'sectorsPanel', 'layersModal', 'geofenceBanner', 'remoteAlertBanner', 'measurePanel', 'bearingMeasurePanel', 'goToBar', 'compassOverlay'].forEach(id => {
+    ['btnLayers', 'btnMenuMobile', 'sectorsPanel', 'layersModal', 'geofenceBanner', 'remoteAlertBanner', 'measurePanel', 'bearingMeasurePanel', 'goToBar', 'compassOverlay', 'userActionBackdrop', 'userActionDialog'].forEach(id => {
+
     const el = $(id);
     if (!el) return;
     L.DomEvent.disableClickPropagation(el);
@@ -2397,6 +2581,115 @@
       if (btn) handleObjectAction(btn.dataset.act, btn.dataset.id);
     });
   });
+   function openUserActionDialog(mode, rawSender) {
+    const cleanTarget = String(rawSender || '').trim().slice(0, 40);
+    if (!cleanTarget) return;
+    const backdrop = $('userActionBackdrop');
+    if (!backdrop) return;
+    state.uaModalMode = mode === 'alert' ? 'alert' : 'msg';
+    state.uaTargetSender = cleanTarget;
+    const isAlert = state.uaModalMode === 'alert';
+    if ($('userActionTitle')) {
+      $('userActionTitle').textContent = isAlert ? `Uyarı Gönder → ${cleanTarget}` : `Hızlı Mesaj → ${cleanTarget}`;
+    }
+    if ($('uaMsgPane')) $('uaMsgPane').style.display = isAlert ? 'none' : 'block';
+    if ($('uaAlertPane')) $('uaAlertPane').style.display = isAlert ? 'block' : 'none';
+    if (isAlert) {
+      if ($('uaAlertTarget')) $('uaAlertTarget').value = cleanTarget;
+      if ($('uaAlertSeverity') && $('alertSeverity')) $('uaAlertSeverity').value = $('alertSeverity').value;
+      if ($('uaAlertLocMode') && $('alertLocMode')) $('uaAlertLocMode').value = $('alertLocMode').value;
+      if ($('uaAlertMsg')) $('uaAlertMsg').value = '';
+      backdrop.classList.add('open');
+      if (window.innerWidth > 768 && $('uaAlertMsg')) setTimeout(() => $('uaAlertMsg').focus(), 30);
+    } else {
+      if ($('uaMsgTargetLabel')) $('uaMsgTargetLabel').textContent = cleanTarget;
+      if ($('uaQmCountdownBar')) {
+        const active = !!(state.quickMsgPending && state.quickMsgTimer);
+        $('uaQmCountdownBar').classList.toggle('show', active);
+        if (active && $('uaQmCountdownText') && $('quickMsgCountdownText')) {
+          $('uaQmCountdownText').textContent = $('quickMsgCountdownText').textContent;
+        }
+      }
+      backdrop.classList.add('open');
+    }
+  }
+  function closeUserActionDialog() {
+    const backdrop = $('userActionBackdrop');
+    if (backdrop) backdrop.classList.remove('open');
+    state.uaModalMode = null;
+    state.uaTargetSender = '';
+  }
+  function focusSidebarTargetSection(kind, rawSender) {
+    const cleanTarget = String(rawSender || '').trim().slice(0, 40);
+    if (!cleanTarget) return;
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'objects'));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'tab-objects'));
+    if (window.innerWidth <= 768) {
+      document.body.classList.add('sidebar-open');
+      setTimeout(() => map.invalidateSize(false), 220);
+    }
+    let inp = null, card = null;
+    if (kind === 'msg') { inp = $('quickMsgTarget'); card = $('quickMsgCard'); }
+    else if (kind === 'alert') { inp = $('alertTarget'); card = $('alertCard'); }
+    if (inp) inp.value = cleanTarget;
+    setTimeout(() => {
+      if (card && typeof card.scrollIntoView === 'function') {
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      toast(kind === 'msg' ? `Hızlı mesaj alıcısı: ${cleanTarget}` : `Uyarı alıcısı: ${cleanTarget}`, 2500);
+    }, 60);
+  }
+  if ($('btnUserActionClose')) $('btnUserActionClose').addEventListener('click', closeUserActionDialog);
+  if ($('userActionBackdrop')) {
+    $('userActionBackdrop').addEventListener('click', e => {
+      if (e.target === $('userActionBackdrop')) closeUserActionDialog();
+    });
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('userActionBackdrop') && $('userActionBackdrop').classList.contains('open')) {
+      closeUserActionDialog();
+    }
+  });
+  if ($('uaQuickMsgGrid')) {
+    $('uaQuickMsgGrid').addEventListener('click', e => {
+      const btn = e.target && e.target.closest ? e.target.closest('button[data-qmid]') : null;
+      if (!btn) return;
+      const target = String(state.uaTargetSender || '').trim().slice(0, 40);
+      const res = triggerQuickMessage(Number(btn.dataset.qmid), target);
+      if (res === 'mqtt') closeUserActionDialog();
+    });
+  }
+  if ($('btnUaQmCancel')) {
+    $('btnUaQmCancel').addEventListener('click', () => {
+      cancelQuickMsgCountdown();
+      toast('Hızlı mesaj gönderimi iptal edildi.');
+    });
+  }
+  if ($('btnUaSendAlertMqtt')) {
+    $('btnUaSendAlertMqtt').addEventListener('click', () => {
+      const target = ($('uaAlertTarget') ? $('uaAlertTarget').value.trim() : state.uaTargetSender).slice(0, 40);
+      const severity = $('uaAlertSeverity') ? $('uaAlertSeverity').value : 'CRITICAL';
+      const msg = $('uaAlertMsg') ? $('uaAlertMsg').value : '';
+      const locMode = $('uaAlertLocMode') ? $('uaAlertLocMode').value : 'my';
+      if (sendAlertViaMqtt({ target, severity, msg, locMode })) {
+        if ($('uaAlertMsg')) $('uaAlertMsg').value = '';
+        closeUserActionDialog();
+      }
+    });
+  }
+  if ($('btnUaSendAlertFsk')) {
+    $('btnUaSendAlertFsk').addEventListener('click', () => {
+      const target = ($('uaAlertTarget') ? $('uaAlertTarget').value.trim() : state.uaTargetSender).slice(0, 40);
+      const severity = $('uaAlertSeverity') ? $('uaAlertSeverity').value : 'CRITICAL';
+      const msg = $('uaAlertMsg') ? $('uaAlertMsg').value : '';
+      const locMode = $('uaAlertLocMode') ? $('uaAlertLocMode').value : 'my';
+      if (sendAlertViaFsk({ target, severity, msg, locMode })) {
+        if ($('uaAlertMsg')) $('uaAlertMsg').value = '';
+        closeUserActionDialog();
+      }
+    });
+  }
+
   $('userList').addEventListener('click', e => {
     const btn = e.target.closest('button[data-uact]');
     if (!btn) return;
@@ -2404,12 +2697,15 @@
     if (!u) return;
     if (btn.dataset.uact === 'zoom') { map.setView([u.lat, u.lon], Math.max(map.getZoom(), 15)); flashTargetHighlight(u.lat, u.lon); if (window.innerWidth <= 768) closeMobileDrawer(); }
     else if (btn.dataset.uact === 'goto') { goToTarget(u.lat, u.lon, u.sender || 'Kullanıcı', 'USER', u.sender); if (window.innerWidth <= 768) closeMobileDrawer(); }
+    else if (btn.dataset.uact === 'msg') focusSidebarTargetSection('msg', u.sender);
+    else if (btn.dataset.uact === 'alert') focusSidebarTargetSection('alert', u.sender);
     else if (btn.dataset.uact === 'gpx') exportUserTrackGpx(u);
     else if (btn.dataset.uact === 'cleartrack') {
       u.track = [{ lat: u.lat, lon: u.lon, ts: u.ts }];
       renderUserTrack(u); renderLists(); toast(`${u.sender} iz geçmişi temizlendi.`);
     }
   });
+
   $('gpxTrackList').addEventListener('click', e => {
     const btn = e.target.closest('button[data-gact]');
     if (!btn) return;
@@ -2498,7 +2794,12 @@
         relLine = `<br>Uzaklık: <b>${fmtDist(dist)}</b> · Kerteriz: <b>${fmtBearing(brg)} (${compassDir(brg)})</b>`;
       }
     }
-    return `<b>${esc(u.sender)}</b> <span class="src-badge src-${u.src}">${u.src}</span><br>${u.lat.toFixed(6)}, ${u.lon.toFixed(6)}<br><span title="${esc(exactTime)}">${fmtMinutesAgo(u.ts)}</span>${relLine}<br>İz noktası: ${u.track.length}`;
+        return `<b>${esc(u.sender)}</b> <span class="src-badge src-${esc(u.src)}">${esc(u.src)}</span><br>${u.lat.toFixed(6)}, ${u.lon.toFixed(6)}<br><span title="${esc(exactTime)}">${fmtMinutesAgo(u.ts)}</span>${relLine}<br>İz noktası: ${u.track.length}` +
+      `<div class="ua-popup-actions">` +
+      `<button type="button" data-upact="msg" data-sender="${esc(u.sender)}" style="background:#1d4ed8;">Mesaj Gönder</button>` +
+      `<button type="button" data-upact="alert" data-sender="${esc(u.sender)}" style="background:#b91c1c;">Uyarı Gönder</button>` +
+      `</div>`;
+
   }
   function renderUserList() {
     $('userCount').textContent = state.users.size;
@@ -2514,18 +2815,39 @@
           </div>
           <div class="hint">${u.lat.toFixed(5)}, ${u.lon.toFixed(5)} · <span title="${esc(exactTime)}">${fmtMinutesAgo(u.ts)}</span> · ${u.track.length} nokta</div>
           ${buildUserRelHtml(u)}
-          <div class="item-actions">
+                    <div class="item-actions">
             <button class="sm" data-uact="zoom" data-sender="${esc(u.sender)}">Git</button>
             <button class="sm warn" data-uact="goto" data-sender="${esc(u.sender)}">Hedefe Git</button>
+            <button class="sm primary" data-uact="msg" data-sender="${esc(u.sender)}">Mesaj Gönder</button>
+            <button class="sm danger" data-uact="alert" data-sender="${esc(u.sender)}">Uyarı Gönder</button>
             <button class="sm" data-uact="gpx" data-sender="${esc(u.sender)}">.gpx</button>
             <button class="sm" data-uact="cleartrack" data-sender="${esc(u.sender)}">İz Sil</button>
           </div>
+
         </div>`;
       }).join('');
   }
+    const USER_TTL_MS = 24 * 60 * 60 * 1000;
+
   function refreshUserAgesAndPopups() {
     if (state.users.size === 0) return;
-    renderUserList();
+    const now = Date.now();
+    const expiredSenders = [];
+    for (const [sender, u] of state.users.entries()) {
+      const tsMs = toEpochMs(u.ts);
+      if (tsMs !== null && (now - tsMs) > USER_TTL_MS) {
+        if (u.marker) state.layers.users.removeLayer(u.marker);
+        if (u.trackLine) state.layers.tracks.removeLayer(u.trackLine);
+        expiredSenders.push(sender);
+      }
+    }
+        for (const sender of expiredSenders) {
+      state.users.delete(sender);
+      log(`Eski kullanıcı silindi (24s+): ${sender}`);
+    }
+    if (expiredSenders.length > 0) renderLists();
+    else renderUserList();
+
     for (const u of state.users.values()) {
       if (u.marker && u.marker.isPopupOpen && u.marker.isPopupOpen()) {
         u.marker.setPopupContent(buildUserPopupHtml(u));
@@ -2534,9 +2856,10 @@
   }
   setInterval(refreshUserAgesAndPopups, 30000);
 
-  function upsertUserPos(sender, lat, lon, ts, src) {
+    function upsertUserPos(sender, lat, lon, ts, src) {
     if (!sender || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
     const safeTs = toEpochMs(ts) ?? Date.now();
+    if ((Date.now() - safeTs) > USER_TTL_MS) return;
     const prev = state.users.get(sender);
     const track = prev ? prev.track : [];
     const color = prev ? prev.color : pickUserColor(sender, src);
@@ -2546,9 +2869,24 @@
     const marker = L.circleMarker([lat, lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: markerFill, fillOpacity: 0.95 })
       .bindTooltip(`${esc(sender)} [${src}]`, { permanent: true, direction: 'top', offset: [0,-8], className: 'user-label' });
     const u = { sender, lat, lon, ts: safeTs, src, color, marker, track, trackLine: prev?.trackLine || null };
-    marker.bindPopup(() => buildUserPopupHtml(u));
-    marker.on('popupopen', () => marker.setPopupContent(buildUserPopupHtml(u)));
+        marker.bindPopup(() => buildUserPopupHtml(u));
+    marker.on('popupopen', ev => {
+      marker.setPopupContent(buildUserPopupHtml(u));
+      const root = ev.popup && ev.popup.getElement ? ev.popup.getElement() : null;
+      if (!root || root._sarUserPopupBound) return;
+      root._sarUserPopupBound = true;
+      root.addEventListener('click', e => {
+        const btn = e.target && e.target.closest ? e.target.closest('button[data-upact]') : null;
+        if (!btn) return;
+        e.stopPropagation();
+        if (typeof L !== 'undefined' && L.DomEvent) L.DomEvent.stopPropagation(e);
+        const targetSender = btn.dataset.sender || u.sender;
+        map.closePopup();
+        openUserActionDialog(btn.dataset.upact, targetSender);
+      });
+    });
     marker.addTo(state.layers.users);
+
     renderUserTrack(u);
     state.users.set(sender, u);
     renderLists();
@@ -3160,9 +3498,11 @@
       const note = typeof data.note === 'string' ? data.note.slice(0, 160) : (data.note == null ? '' : null);
       if (note === null) return;
       handleIncomingAlertAck({ alertId, sender: sender.slice(0, 40), target, note, ts, src: 'MQTT' });
-    } else if (type === 'msg' || leaf === 'msg') {
+     } else if (type === 'msg' || leaf === 'msg') {
+      if (Number(data.v) !== 1) return;
       const msgIdNum = Number(data.msgId);
       if (!Number.isInteger(msgIdNum) || msgIdNum < 0 || msgIdNum > 16) return;
+
       const target = typeof data.target === 'string' ? data.target.trim().slice(0, 40) : (data.target == null ? '' : null);
       if (target === null) return;
       const id = (typeof data.id === 'string' && data.id.trim()) ? data.id.trim().slice(0, 64) : `qm-${sender}-${ts}-${msgIdNum}`;
@@ -3185,8 +3525,11 @@
     const mu = ($('mqttUser') ? $('mqttUser').value.trim() : '').toLowerCase();
     return (sn && t === sn) || (mu && t === mu);
   }
-  function resolveAlertLocation() {
-    const mode = $('alertLocMode') ? $('alertLocMode').value : 'none';
+    function resolveAlertLocation(modeOverride) {
+    const mode = (typeof modeOverride === 'string' && modeOverride)
+      ? modeOverride
+      : ($('alertLocMode') ? $('alertLocMode').value : 'none');
+
     if (mode === 'my' && state.myPos && isValidApkCoord(state.myPos.lat, state.myPos.lon)) {
       return { lat: Number(state.myPos.lat.toFixed(7)), lon: Number(state.myPos.lon.toFixed(7)) };
     }
@@ -3330,14 +3673,15 @@
   ];
   const URGENT_QUICK_MSG_ID = 16;
 
-  function renderQuickMsgGrid() {
-    const grid = $('quickMsgGrid');
-    if (!grid) return;
-    grid.innerHTML = QUICK_MESSAGES.map((txt, idx) => {
+    function renderQuickMsgGrid() {
+    const html = QUICK_MESSAGES.map((txt, idx) => {
       const cls = idx === URGENT_QUICK_MSG_ID ? 'qm-btn urgent' : 'qm-btn';
       return `<button type="button" class="${cls}" data-qmid="${idx}"><span class="qm-id">${idx}</span>${esc(txt)}</button>`;
     }).join('');
+    if ($('quickMsgGrid')) $('quickMsgGrid').innerHTML = html;
+    if ($('uaQuickMsgGrid')) $('uaQuickMsgGrid').innerHTML = html;
   }
+
 
   function renderRxQuickMsgs() {
     const list = $('rxQuickMsgsList');
@@ -3357,23 +3701,32 @@
     }).join('');
   }
 
-  function playQuickMsgAlertSignal() {
-    try { if (navigator.vibrate) navigator.vibrate([220, 100, 220, 100, 400]); } catch (_) {}
+   function playQuickMsgAlertSignal() {
+    if ($('chkGfVibrate') && $('chkGfVibrate').checked && navigator.vibrate) {
+      try { navigator.vibrate([220, 100, 220, 100, 400]); } catch (_) {}
+    }
+    if (!$('chkGfSound') || !$('chkGfSound').checked) return;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = state.audioCtx || new AC();
+      state.audioCtx = ctx;
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.value = 920;
-      gain.gain.value = 0.14;
+      osc.frequency.setValueAtTime(920, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.14, now + 0.02);
+      gain.gain.linearRampToValueAtTime(0.001, now + 0.30);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start();
-      setTimeout(() => { try { osc.stop(); ctx.close(); } catch (_) {} }, 320);
+      osc.start(now);
+      osc.stop(now + 0.32);
     } catch (_) {}
   }
+
 
   function handleIncomingQuickMessage(qm) {
     if (!qm || typeof qm !== 'object') return;
@@ -3399,7 +3752,7 @@
     }
   }
 
-  function cancelQuickMsgCountdown() {
+    function cancelQuickMsgCountdown() {
     if (state.quickMsgTimer) {
       clearInterval(state.quickMsgTimer);
       state.quickMsgTimer = null;
@@ -3408,89 +3761,103 @@
     state.quickMsgCountdownSec = 0;
     const bar = $('quickMsgCountdownBar');
     if (bar) bar.classList.remove('show');
+    const uaBar = $('uaQmCountdownBar');
+    if (uaBar) uaBar.classList.remove('show');
   }
 
-  function getActiveFskModeForQuickMsg() {
-    try {
-      if (typeof state.rx4Running === 'boolean' && state.rx4Running) return '4FSK';
-      if (typeof state.rx2Running === 'boolean' && state.rx2Running) return '2FSK';
-      if (state.fsk4Enabled) return '4FSK';
-      if (state.fsk2Enabled) return '2FSK';
-      const el4 = $('btnToggleRx4') || $('btnRx4');
-      const el2 = $('btnToggleRx2') || $('btnRx2');
-      if (el4 && el4.classList.contains('active')) return '4FSK';
-      if (el2 && el2.classList.contains('active')) return '2FSK';
-    } catch (_) {}
+
+    function getActiveFskModeForQuickMsg() {
+    if (!state.rxRunning) return null;
+    if (state.rx4FskEnabled && state.rx2FskEnabled) return normalizeModMode(state.txMode);
+    if (state.rx4FskEnabled) return '4FSK';
+    if (state.rx2FskEnabled) return '2FSK';
     return null;
   }
 
   async function transmitQuickMsgFsk(pending, mode) {
+    if (state.isTransmitting) {
+      toast('Zaten bir akustik yayın devam ediyor; bitmesini bekleyin.', 3500);
+      return;
+    }
+    const lbl = modeLabel(mode);
+    const pkt = {
+      type: 'QUICK_MESSAGE',
+      sender: pending.sender,
+      target: pending.target,
+      messageId: pending.messageId,
+      ts: pending.ts
+    };
     try {
-      const wire = await PacketCodec.encode({
-        type: 'QUICK_MESSAGE',
-        sender: pending.sender,
-        target: pending.target,
-        messageId: pending.messageId,
-        ts: pending.ts
-      });
-      if (typeof Modem !== 'undefined' && typeof Modem.transmit === 'function') {
-        await Modem.transmit(wire, mode);
-      } else if (typeof txWireBytes === 'function') {
-        await txWireBytes(wire, mode);
-      } else {
-        throw new Error('FSK TX hazır değil');
-      }
       boundedCacheAdd(state.quickMsgDedupCache, pending.id, 200);
-      log(`TX ${mode} QUICK_MSG [${pending.messageId}] "${QUICK_MESSAGES[pending.messageId]}"`);
-      toast(`Hızlı mesaj ${mode} ile gönderildi.`);
+      await transmitFskPacket(pkt, `Hızlı Mesaj [${pending.messageId}]`, mode);
+      log(`TX ${lbl} QUICK_MSG [${pending.messageId}] "${QUICK_MESSAGES[pending.messageId]}"`);
+      toast(`Hızlı mesaj ${lbl} ile gönderiliyor.`);
     } catch (err) {
-      toast('Hızlı mesaj FSK TX hatası: ' + (err && err.message ? err.message : err), 4000);
+      state.quickMsgDedupCache.delete(pending.id);
+      toast(`Hızlı mesaj ${lbl} TX hatası: ` + (err && err.message ? err.message : err), 4000);
     }
   }
 
-  function triggerQuickMessage(messageId) {
+    function triggerQuickMessage(messageId, targetOverride) {
     const msgId = Number(messageId);
-    if (!Number.isInteger(msgId) || msgId < 0 || msgId >= QUICK_MESSAGES.length) return;
+    if (!Number.isInteger(msgId) || msgId < 0 || msgId >= QUICK_MESSAGES.length) return null;
     cancelQuickMsgCountdown();
-    const sender = (typeof getMyCallsign === 'function' ? getMyCallsign() : ($('myCallsign') ? $('myCallsign').value.trim() : '') || 'WEB').slice(0, 40);
-    const target = ($('quickMsgTarget') ? $('quickMsgTarget').value.trim() : '').slice(0, 40);
+    const sender = (($('senderName') ? $('senderName').value.trim() : '') || 'Web-1').slice(0, 40);
+    const target = (targetOverride !== undefined && targetOverride !== null
+      ? String(targetOverride).trim()
+      : ($('quickMsgTarget') ? $('quickMsgTarget').value.trim() : '')
+    ).slice(0, 40);
     const ts = Math.max(1, Math.floor(Date.now()));
     const id = makeObjectId('qm');
     const pending = { id, sender, target, messageId: msgId, ts };
 
     if (state.mqttClient && state.mqttClient.connected) {
-      boundedCacheAdd(state.quickMsgDedupCache, id, 200);
       const payload = { v: 1, type: 'msg', id, sender, target, msgId, ts };
-      markSent(id, ts);
-      mqttPublish('msg', payload, 1, false, false);
-      log(`TX MQTT QUICK_MSG [${msgId}] "${QUICK_MESSAGES[msgId]}"`);
-      toast(`Hızlı mesaj (MQTT): ${QUICK_MESSAGES[msgId]}`);
-      return;
+      const ok = mqttPublish('msg', payload, 1, false, false);
+      if (ok) {
+        boundedCacheAdd(state.quickMsgDedupCache, id, 200);
+        markSent(id, ts);
+        log(`TX MQTT QUICK_MSG [${msgId}] "${QUICK_MESSAGES[msgId]}"${target ? ' → ' + target : ''}`);
+        toast(`Hızlı mesaj (MQTT)${target ? ' → ' + target : ''}: ${QUICK_MESSAGES[msgId]}`);
+      }
+      return ok ? 'mqtt' : null;
     }
 
     const activeFsk = getActiveFskModeForQuickMsg();
     if (!activeFsk) {
       toast('MQTT veya FSK (4-FSK / 2-FSK) kapalı. Hızlı mesaj gönderilemedi.', 4000);
-      return;
+      return null;
     }
 
     state.quickMsgPending = pending;
     state.quickMsgCountdownSec = 3;
+    const fromModal = targetOverride !== undefined && targetOverride !== null && state.uaModalMode === 'msg';
     const bar = $('quickMsgCountdownBar');
     const txt = $('quickMsgCountdownText');
+    const uaBar = fromModal ? $('uaQmCountdownBar') : null;
+    const uaTxt = fromModal ? $('uaQmCountdownText') : null;
+    const cdText = `${activeFsk} TX (${state.quickMsgCountdownSec} sn): [${msgId}] ${QUICK_MESSAGES[msgId]}`;
     if (bar) bar.classList.add('show');
-    if (txt) txt.textContent = `${activeFsk} TX (${state.quickMsgCountdownSec} sn): [${msgId}] ${QUICK_MESSAGES[msgId]}`;
+    if (txt) txt.textContent = cdText;
+    if (uaBar) uaBar.classList.add('show');
+    if (uaTxt) uaTxt.textContent = cdText;
 
     state.quickMsgTimer = setInterval(() => {
       state.quickMsgCountdownSec -= 1;
       if (state.quickMsgCountdownSec <= 0) {
         const toSend = state.quickMsgPending;
         cancelQuickMsgCountdown();
+        if (fromModal && state.uaModalMode === 'msg' && $('userActionBackdrop') && $('userActionBackdrop').classList.contains('open')) {
+          closeUserActionDialog();
+        }
         if (toSend) transmitQuickMsgFsk(toSend, activeFsk);
-      } else if (txt) {
-        txt.textContent = `${activeFsk} TX (${state.quickMsgCountdownSec} sn): [${msgId}] ${QUICK_MESSAGES[msgId]}`;
+      } else {
+        const nextTxt = `${activeFsk} TX (${state.quickMsgCountdownSec} sn): [${msgId}] ${QUICK_MESSAGES[msgId]}`;
+        if (txt) txt.textContent = nextTxt;
+        if (uaTxt) uaTxt.textContent = nextTxt;
       }
     }, 1000);
+    return 'fsk_countdown';
   }
 
   function handleIncomingAlert(alert) {
@@ -3531,16 +3898,18 @@
     state.activeRemoteAlert = state.pendingRemoteAlerts.length > 0 ? state.pendingRemoteAlerts.shift() : null;
     renderRemoteAlertBanner();
   }
-  function sendAlertViaMqtt() {
+   function sendAlertViaMqtt(overrides) {
+    const ov = (overrides && typeof overrides === 'object' && !(typeof Event !== 'undefined' && overrides instanceof Event)) ? overrides : null;
     if (!state.mqttClient || !state.mqttClient.connected) { toast('MQTT bağlı değil.'); return false; }
-    const msg = ($('alertMsg') ? $('alertMsg').value.trim() : '').slice(0, 400);
+    const msg = (ov && ov.msg !== undefined ? String(ov.msg).trim() : ($('alertMsg') ? $('alertMsg').value.trim() : '')).slice(0, 400);
     if (!msg) { toast('Uyarı mesajı boş olamaz.'); return false; }
-    const sender = ($('senderName').value.trim() || 'Web-1').slice(0, 40);
-    const target = ($('alertTarget') ? $('alertTarget').value.trim() : '').slice(0, 40);
-    const severity = ($('alertSeverity') ? $('alertSeverity').value : 'CRITICAL').toUpperCase();
+    const sender = (($('senderName') ? $('senderName').value.trim() : '') || 'Web-1').slice(0, 40);
+    const target = (ov && ov.target !== undefined ? String(ov.target).trim() : ($('alertTarget') ? $('alertTarget').value.trim() : '')).slice(0, 40);
+    const rawSev = (ov && ov.severity !== undefined ? String(ov.severity) : ($('alertSeverity') ? $('alertSeverity').value : 'CRITICAL')).toUpperCase();
+    const severity = (rawSev === 'INFO' || rawSev === 'WARNING' || rawSev === 'CRITICAL') ? rawSev : 'CRITICAL';
     const alertId = makeObjectId('alt');
     const ts = Math.max(1, Math.floor(Date.now()));
-    const loc = resolveAlertLocation();
+    const loc = resolveAlertLocation(ov ? ov.locMode : undefined);
     const payload = { v: 1, type: 'alert', id: alertId, sender, ts, target, severity, msg };
     if (loc) { payload.lat = loc.lat; payload.lon = loc.lon; }
     boundedCacheAdd(state.alertDedupCache, alertId, 200);
@@ -3548,20 +3917,23 @@
     const ok = mqttPublish('alert', payload, 1, false, false);
     if (ok) {
       recordSentAlert(alertId, target, severity, msg, 'MQTT');
-      if ($('alertMsg')) $('alertMsg').value = '';
+      if (!ov && $('alertMsg')) $('alertMsg').value = '';
       toast(target ? `MQTT uyarı gönderildi: ${target}` : 'MQTT uyarı ekibe gönderildi.');
     }
     return ok;
   }
-  function sendAlertViaFsk() {
-    const msg = ($('alertMsg') ? $('alertMsg').value.trim() : '').slice(0, 400);
-    if (!msg) { toast('Uyarı mesajı boş olamaz.'); return; }
-    const sender = ($('senderName').value.trim() || 'Web-1').slice(0, 40);
-    const target = ($('alertTarget') ? $('alertTarget').value.trim() : '').slice(0, 40);
-    const severity = ($('alertSeverity') ? $('alertSeverity').value : 'CRITICAL').toUpperCase();
+  function sendAlertViaFsk(overrides) {
+    const ov = (overrides && typeof overrides === 'object' && !(typeof Event !== 'undefined' && overrides instanceof Event)) ? overrides : null;
+    if (state.isTransmitting) { toast('Zaten bir akustik yayın devam ediyor; bitmesini bekleyin.'); return false; }
+    const msg = (ov && ov.msg !== undefined ? String(ov.msg).trim() : ($('alertMsg') ? $('alertMsg').value.trim() : '')).slice(0, 400);
+    if (!msg) { toast('Uyarı mesajı boş olamaz.'); return false; }
+    const sender = (($('senderName') ? $('senderName').value.trim() : '') || 'Web-1').slice(0, 40);
+    const target = (ov && ov.target !== undefined ? String(ov.target).trim() : ($('alertTarget') ? $('alertTarget').value.trim() : '')).slice(0, 40);
+    const rawSev = (ov && ov.severity !== undefined ? String(ov.severity) : ($('alertSeverity') ? $('alertSeverity').value : 'CRITICAL')).toUpperCase();
+    const severity = (rawSev === 'INFO' || rawSev === 'WARNING' || rawSev === 'CRITICAL') ? rawSev : 'CRITICAL';
     const alertId = makeObjectId('alt');
     const ts = Math.max(1, Math.floor(Date.now()));
-    const loc = resolveAlertLocation();
+    const loc = resolveAlertLocation(ov ? ov.locMode : undefined);
     const lbl = modeLabel(state.txMode);
     const pkt = {
       type: 'ALERT', alertId, sender, target, severity, message: msg,
@@ -3571,9 +3943,13 @@
     transmitFskPacket(pkt, `Uyarı (${severity})`)
       .then(() => {
         recordSentAlert(alertId, target, severity, msg, 'FSK');
-        if ($('alertMsg')) $('alertMsg').value = '';
+        if (!ov && $('alertMsg')) $('alertMsg').value = '';
       })
-      .catch(e => toast(`${lbl} Uyarı TX hata: ` + e.message));
+      .catch(e => {
+        state.alertDedupCache.delete(alertId);
+        toast(`${lbl} Uyarı TX hata: ` + e.message);
+      });
+    return true;
   }
   function sendAckForActiveAlert() {
     const cur = state.activeRemoteAlert;
@@ -3590,8 +3966,9 @@
       markSent(ackId, ts);
       mqttPublish('ack', payload, 1, false, false);
       toast('ACK (MQTT) gönderildi.');
-    } else if (state.rx4FskEnabled || state.rx2FskEnabled || state.rxRunning) {
-      const mode = state.rx4FskEnabled ? '4FSK' : state.rx2FskEnabled ? '2FSK' : state.txMode;
+        } else if (state.rx4FskEnabled || state.rx2FskEnabled || state.rxRunning) {
+      const mode = (state.rx4FskEnabled && state.rx2FskEnabled) ? normalizeModMode(state.txMode) : state.rx4FskEnabled ? '4FSK' : state.rx2FskEnabled ? '2FSK' : state.txMode;
+
       const pkt = { type: 'ALERT_ACK', alertId: cur.alertId.slice(0, 64), sender, target, note, ts };
       transmitFskPacket(pkt, 'Uyarı ACK', mode).catch(e => toast('FSK ACK hata: ' + e.message));
       toast(`ACK (${modeLabel(mode)}) gönderiliyor...`);
@@ -3931,11 +4308,12 @@
           throw new Error('Geçersiz Alert locFlag: ' + locFlag);
         }
         pkt = { type: 'ALERT', alertId, sender, target, severity: ALERT_SEVERITY_NAME[sevCode], sevCode, message, lat, lon, ts };
-      } else if (typeCode === TYPE_QUICK_MESSAGE) {
+            } else if (typeCode === TYPE_QUICK_MESSAGE) {
         const target = r.str();
-        const messageId = r.u8();
+        const messageId = r.u8b();
         if (messageId < 0 || messageId > 16) throw new Error('Geçersiz QuickMessage messageId: ' + messageId);
         pkt = { type: 'QUICK_MESSAGE', sender, target, messageId, ts };
+
       } else if (typeCode === TYPE_ALERT_ACK) {
         const alertId = r.str(), target = r.str(), note = r.str();
         if (!alertId || !alertId.trim()) throw new Error('Boş AlertAck alertId');
@@ -4745,15 +5123,16 @@
         severity: pkt.severity || 'WARNING', msg: String(pkt.message || ''),
         lat: pkt.lat, lon: pkt.lon, ts, src: modLabel
       });
-    } else if (pkt.type === 'QUICK_MESSAGE') {
+       } else if (pkt.type === 'QUICK_MESSAGE') {
       handleIncomingQuickMessage({
         id: `fsk-${pkt.sender}-${pkt.ts}-${pkt.messageId}`,
         sender: pkt.sender,
         target: pkt.target || '',
         messageId: pkt.messageId,
         ts: pkt.ts,
-        src: typeof modeLabel === 'function' ? modeLabel(rxMode) : 'FSK'
+        src: modLabel
       });
+
     } else if (pkt.type === 'ALERT_ACK') {
       handleIncomingAlertAck({
         alertId: pkt.alertId, sender: String(sender).slice(0, 40), target: String(pkt.target || '').slice(0, 40),
@@ -5266,10 +5645,10 @@
       toast(`${lbl} Alert/ACK loopback hata: ` + e.message);
     }
   }
-  $('btnLoopbackAlert').addEventListener('click', runAlertLoopbackTest);
-})();
+   $('btnLoopbackAlert').addEventListener('click', runAlertLoopbackTest);
 
   renderQuickMsgGrid();
+
   renderRxQuickMsgs();
   if ($('quickMsgGrid')) {
     $('quickMsgGrid').addEventListener('click', e => {
@@ -5572,63 +5951,245 @@
     state.compass.sensorActive = false;
     state.compass.hasSensorHeading = false;
     state.compass.headingDeg = ((v % 360) + 360) % 360;
-    state.compass.lockMode = 'heading';
+            state.compass.lockMode = 'heading';
     renderCompassUi();
   });
+
+  // === Güneş/Ay (Çevrimdışı) & Open-Meteo (Çevrimiçi, otomatik gizlenir) ===
+  const envWidget = $('envWidget');
+  const envDetail = $('envDetail');
+  const envAstroChip = $('envAstroChip');
+  const envWeatherChip = $('envWeatherChip');
+  const envAstroBlock = $('envAstroBlock');
+  const envWeatherSection = $('envWeatherSection');
+  const envWeatherBlock = $('envWeatherBlock');
+  const envCoordLabel = $('envCoordLabel');
+
+  if (envWidget && typeof L !== 'undefined' && L.DomEvent) {
+    L.DomEvent.disableClickPropagation(envWidget);
+    L.DomEvent.disableScrollPropagation(envWidget);
+  }
+
+  const envState = { wxTimer: null, wxAbort: null, wxCacheKey: '', wxCacheTs: 0, wxData: null };
+  const ENV_RAD = Math.PI / 180;
+  const ENV_DEG = 180 / Math.PI;
+  const ENV_DIRS = ['K', 'KD', 'D', 'GD', 'G', 'GB', 'B', 'KB'];
+  const WMO_TR = {
+    0: 'Açık', 1: 'Az Bulutlu', 2: 'Parçalı Bulutlu', 3: 'Çok Bulutlu',
+    45: 'Sisli', 48: 'Kırağılı Sis',
+    51: 'Hafif Çiseleme', 53: 'Çiseleme', 55: 'Yoğun Çiseleme',
+    56: 'Dondurucu Çiseleme', 57: 'Yoğun Dondurucu Çis.',
+    61: 'Hafif Yağmur', 63: 'Yağmurlu', 65: 'Şiddetli Yağmur',
+    66: 'Dondurucu Yağmur', 67: 'Şiddetli Dondurucu Yağ.',
+    71: 'Hafif Kar', 73: 'Karlı', 75: 'Yoğun Kar', 77: 'Kar Taneleri',
+    80: 'Hafif Sağanak', 81: 'Sağanak Yağış', 82: 'Şiddetli Sağanak',
+    85: 'Hafif Kar Sağanağı', 86: 'Yoğun Kar Sağanağı',
+    95: 'Gök Gürültülü', 96: 'Dolulu Fırtına', 99: 'Şiddetli Dolulu Fırt.'
+  };
+
+  function envMod(v, m) { return ((v % m) + m) % m; }
+
+  function envSetRows(container, rows) {
+    if (!container) return;
+    container.innerHTML = '';
+    for (const [k, v] of rows) {
+      const l = document.createElement('span');
+      l.className = 'env-lbl';
+      l.textContent = k;
+      const val = document.createElement('span');
+      val.className = 'env-val';
+      val.textContent = v;
+      container.appendChild(l);
+      container.appendChild(val);
+    }
+  }
+
+  function calcSunTimes(now, lat, lng) {
+    if (Math.abs(lat) > 89.9) return { rise: { text: '--:--', min: null }, set: { text: '--:--', min: null }, dayLen: '-' };
+    const dayStartUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const yearStartUtc = Date.UTC(now.getFullYear(), 0, 1);
+    const N = Math.floor((dayStartUtc - yearStartUtc) / 86400000) + 1;
+    const tzOffsetH = -now.getTimezoneOffset() / 60;
+    const lngHour = lng / 15;
+
+    function evt(isRise) {
+      const t = N + ((isRise ? 6 : 18) - lngHour) / 24;
+      const M = 0.9856 * t - 3.289;
+      const L = envMod(M + 1.916 * Math.sin(M * ENV_RAD) + 0.020 * Math.sin(2 * M * ENV_RAD) + 282.634, 360);
+      let RA = envMod(Math.atan(0.91764 * Math.tan(L * ENV_RAD)) * ENV_DEG, 360);
+      const Lquad = Math.floor(L / 90) * 90;
+      const Rquad = Math.floor(RA / 90) * 90;
+      RA = (RA + (Lquad - Rquad)) / 15;
+      const sinDec = 0.39782 * Math.sin(L * ENV_RAD);
+      const cosDec = Math.cos(Math.asin(sinDec));
+      const cosH = (Math.cos(90.83333 * ENV_RAD) - sinDec * Math.sin(lat * ENV_RAD)) / (cosDec * Math.cos(lat * ENV_RAD));
+      if (cosH > 1) return { text: 'Doğmaz', min: null };
+      if (cosH < -1) return { text: 'Batmaz', min: null };
+      const H = (isRise ? 360 - Math.acos(cosH) * ENV_DEG : Math.acos(cosH) * ENV_DEG) / 15;
+      const T = H + RA - 0.06571 * t - 6.622;
+      const LT = envMod(envMod(T - lngHour, 24) + tzOffsetH, 24);
+      let hh = Math.floor(LT);
+      let mm = Math.round((LT - hh) * 60);
+      if (mm === 60) { mm = 0; hh = (hh + 1) % 24; }
+      return { text: String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'), min: hh * 60 + mm };
+    }
+
+    const rise = evt(true);
+    const set = evt(false);
+    let dayLen = '-';
+    if (rise.min !== null && set.min !== null) {
+      const diff = envMod(set.min - rise.min, 1440);
+      dayLen = `${Math.floor(diff / 60)} sa ${String(diff % 60).padStart(2, '0')} dk`;
+    }
+    return { rise, set, dayLen };
+  }
+
+  function calcSunAlt(now, lat, lng) {
+    const jd = now.getTime() / 86400000 + 2440587.5;
+    const d = jd - 2451545.0;
+    const g = envMod(357.529 + 0.98560028 * d, 360);
+    const q = envMod(280.459 + 0.98564736 * d, 360);
+    const L = envMod(q + 1.915 * Math.sin(g * ENV_RAD) + 0.020 * Math.sin(2 * g * ENV_RAD), 360);
+    const e = 23.439 - 0.00000036 * d;
+    const RA = Math.atan2(Math.cos(e * ENV_RAD) * Math.sin(L * ENV_RAD), Math.cos(L * ENV_RAD)) * ENV_DEG;
+    const dec = Math.asin(Math.sin(e * ENV_RAD) * Math.sin(L * ENV_RAD));
+    const gmst = envMod(280.46061837 + 360.98564736629 * d, 360);
+    const ha = envMod(gmst + lng - RA + 540, 360) - 180;
+    const sinAlt = Math.sin(lat * ENV_RAD) * Math.sin(dec) + Math.cos(lat * ENV_RAD) * Math.cos(dec) * Math.cos(ha * ENV_RAD);
+    return Math.asin(Math.max(-1, Math.min(1, sinAlt))) * ENV_DEG;
+  }
+
+  function calcMoon(now) {
+    const jd = now.getTime() / 86400000 + 2440587.5;
+    const syn = 29.530588853;
+    const age = envMod(jd - 2451550.259722, syn);
+    const frac = age / syn;
+    const illum = Math.round((1 - Math.cos(2 * Math.PI * frac)) * 50);
+    let name = 'Hilal', icon = '🌘';
+    if (frac < 0.03 || frac >= 0.97) { name = 'Yeni Ay'; icon = '🌑'; }
+    else if (frac < 0.22) { name = 'Büyüyen Hilal'; icon = '🌒'; }
+    else if (frac < 0.28) { name = 'İlk Dördün'; icon = '🌓'; }
+    else if (frac < 0.47) { name = 'Büyüyen Şişkin'; icon = '🌔'; }
+    else if (frac < 0.53) { name = 'Dolunay'; icon = '🌕'; }
+    else if (frac < 0.72) { name = 'Küçülen Şişkin'; icon = '🌖'; }
+    else if (frac < 0.78) { name = 'Son Dördün'; icon = '🌗'; }
+    return { age: age.toFixed(1), illum, name, icon };
+  }
+
+  function updateEnvAstro() {
+    if (!envAstroChip || typeof map === 'undefined' || !map) return;
+    const c = map.getCenter();
+    const now = new Date();
+    const sun = calcSunTimes(now, c.lat, c.lng);
+    const alt = calcSunAlt(now, c.lat, c.lng);
+    const status = alt > 0 ? 'Gündüz' : alt > -6 ? 'Alacakaranlık' : 'Gece';
+    const moon = calcMoon(now);
+    envAstroChip.textContent = `${alt > 0 ? '☀' : '🌙'} ${sun.rise.text}–${sun.set.text} · ${moon.icon} %${moon.illum}`;
+    if (envCoordLabel) envCoordLabel.textContent = `${c.lat.toFixed(2)}, ${c.lng.toFixed(2)}`;
+    envSetRows(envAstroBlock, [
+      ['Durum', `${status} (${alt.toFixed(1)}°)`],
+      ['Gün Doğumu', sun.rise.text],
+      ['Gün Batımı', sun.set.text],
+      ['Gündüz Süresi', sun.dayLen],
+      ['Ay Evresi', `${moon.icon} ${moon.name}`],
+      ['Aydınlanma', `%${moon.illum} (${moon.age} g)`]
+    ]);
+  }
+
+  function hideEnvWeather() {
+    if (envWeatherChip) envWeatherChip.classList.add('hidden');
+    if (envWeatherSection) envWeatherSection.style.display = 'none';
+    envState.wxData = null;
+  }
+
+  function renderEnvWeather(cur, daily) {
+    if (!envWeatherChip || !envWeatherSection || !cur) { hideEnvWeather(); return; }
+    const temp = Number.isFinite(cur.temperature_2m) ? cur.temperature_2m : null;
+    if (temp === null) { hideEnvWeather(); return; }
+    const hum = Number.isFinite(cur.relative_humidity_2m) ? Math.round(cur.relative_humidity_2m) : null;
+    const wsp = Number.isFinite(cur.wind_speed_10m) ? Math.round(cur.wind_speed_10m) : null;
+    const wgust = Number.isFinite(cur.wind_gusts_10m) ? Math.round(cur.wind_gusts_10m) : null;
+    const wdir = Number.isFinite(cur.wind_direction_10m) ? ENV_DIRS[Math.round(envMod(cur.wind_direction_10m, 360) / 45) % 8] : '';
+    const wmoText = WMO_TR[cur.weather_code] || 'Bilinmiyor';
+    const parts = [`${temp.toFixed(1)}°C`];
+    if (wsp !== null) parts.push(`${wsp} km/sa${wdir ? ' ' + wdir : ''}`);
+    envWeatherChip.textContent = `⛅ ${parts.join(' · ')}`;
+    envWeatherChip.classList.remove('hidden');
+
+    const rows = [
+      ['Durum', wmoText],
+      ['Sıcaklık', `${temp.toFixed(1)} °C`]
+    ];
+    if (hum !== null) rows.push(['Nem', `%${hum}`]);
+    if (wsp !== null) rows.push(['Rüzgar', `${wsp} km/sa ${wdir}`.trim()]);
+    if (wgust !== null) rows.push(['Hamle', `${wgust} km/sa`]);
+    if (daily && Array.isArray(daily.temperature_2m_min) && Array.isArray(daily.temperature_2m_max)) {
+      const tMin = daily.temperature_2m_min[0];
+      const tMax = daily.temperature_2m_max[0];
+      if (Number.isFinite(tMin) && Number.isFinite(tMax)) rows.push(['Min / Maks', `${tMin.toFixed(0)} / ${tMax.toFixed(0)} °C`]);
+    }
+    if (daily && Array.isArray(daily.precipitation_probability_max) && Number.isFinite(daily.precipitation_probability_max[0])) {
+      rows.push(['Yağış Olasılığı', `%${Math.round(daily.precipitation_probability_max[0])}`]);
+    }
+    envSetRows(envWeatherBlock, rows);
+    envWeatherSection.style.display = 'block';
+  }
+
+  async function fetchEnvWeather(force) {
+    if (typeof map === 'undefined' || !map) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { hideEnvWeather(); return; }
+    const c = map.getCenter();
+    const key = `${c.lat.toFixed(2)},${c.lng.toFixed(2)}`;
+    const nowMs = Date.now();
+    if (!force && envState.wxData && envState.wxCacheKey === key && (nowMs - envState.wxCacheTs) < 600000) {
+      return;
+    }
+    if (envState.wxAbort) { try { envState.wxAbort.abort(); } catch (_) {} }
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    envState.wxAbort = ctrl;
+    const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 6000) : null;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(c.lat.toFixed(4))}&longitude=${encodeURIComponent(c.lng.toFixed(4))}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&wind_speed_unit=kmh&timezone=auto&forecast_days=1`;
+    try {
+      const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (!data || !data.current) throw new Error('Veri yok');
+      envState.wxCacheKey = key;
+      envState.wxCacheTs = Date.now();
+      envState.wxData = data;
+      renderEnvWeather(data.current, data.daily);
+    } catch (err) {
+      if (err && err.name === 'AbortError' && envState.wxAbort !== ctrl) return;
+      hideEnvWeather();
+    } finally {
+      if (tid) clearTimeout(tid);
+      if (envState.wxAbort === ctrl) envState.wxAbort = null;
+    }
+  }
+
+  function scheduleEnvWeather(force) {
+    if (envState.wxTimer) clearTimeout(envState.wxTimer);
+    envState.wxTimer = setTimeout(() => fetchEnvWeather(!!force), force ? 50 : 1200);
+  }
+
+  function toggleEnvDetail() {
+    if (envDetail) envDetail.classList.toggle('open');
+  }
+  if (envAstroChip) envAstroChip.addEventListener('click', toggleEnvDetail);
+  if (envWeatherChip) envWeatherChip.addEventListener('click', toggleEnvDetail);
+
+  if (typeof map !== 'undefined' && map) {
+    map.on('moveend', () => { updateEnvAstro(); scheduleEnvWeather(false); });
+    updateEnvAstro();
+    scheduleEnvWeather(true);
+  }
+  setInterval(updateEnvAstro, 60000);
+  window.addEventListener('online', () => scheduleEnvWeather(true));
+  window.addEventListener('offline', hideEnvWeather);
+})();
 </script>
 
-<div id="goToBar" role="status" aria-live="polite">
-  <div id="goToArrowWrap" title="Hedefe göre bağıl yön oku">
-    <svg id="goToArrowSvg" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 2 L19 20 L12 16 L5 20 Z" fill="#facc15" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
-    </svg>
-  </div>
-  <div id="goToInfo">
-    <div id="goToTitle">Hedef</div>
-    <div id="goToMetrics">— · —°</div>
-    <div id="goToSub">Kuzey bazlı yön</div>
-  </div>
-  <button type="button" id="btnGoToClose">Kapat</button>
-</div>
 
-<div id="compassOverlay" aria-label="Pusula ve yön kilidi">
-  <div class="cmp-head">
-    <b>Pusula</b>
-    <div class="cmp-head-btns">
-      <button type="button" class="cmp-btn" id="btnCompassFull" title="Tam ekran / kompakt">Tam Ekran</button>
-      <button type="button" class="cmp-btn danger" id="btnCompassClose" title="Pusula panelini kapat">✕</button>
-    </div>
-  </div>
-  <div id="compassDialWrap">
-    <svg id="compassDialSvg" viewBox="0 0 200 200" aria-hidden="true">
-      <circle cx="100" cy="100" r="94" fill="#0f172a" stroke="#334155" stroke-width="3"/>
-      <g id="compassRing">
-        <circle cx="100" cy="100" r="84" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="2 6"/>
-        <text x="100" y="28" text-anchor="middle" fill="#ef4444" font-size="18" font-weight="800">K</text>
-        <text x="174" y="106" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">D</text>
-        <text x="100" y="183" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">G</text>
-        <text x="26" y="106" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">B</text>
-        <line x1="100" y1="36" x2="100" y2="48" stroke="#ef4444" stroke-width="3"/>
-        <line x1="100" y1="152" x2="100" y2="164" stroke="#94a3b8" stroke-width="2"/>
-        <line x1="36" y1="100" x2="48" y2="100" stroke="#94a3b8" stroke-width="2"/>
-        <line x1="152" y1="100" x2="164" y2="100" stroke="#94a3b8" stroke-width="2"/>
-        <polygon id="compassTargetMark" points="100,14 93,26 107,26" fill="#facc15" stroke="#0f172a" stroke-width="1" style="display:none;"/>
-      </g>
-      <polygon points="100,44 108,100 100,92 92,100" fill="#ef4444" stroke="#ffffff" stroke-width="0.8"/>
-      <polygon points="100,156 108,100 100,108 92,100" fill="#e2e8f0" stroke="#334155" stroke-width="0.8"/>
-      <circle cx="100" cy="100" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
-    </svg>
-  </div>
-  <div id="compassHeadingText">000° K</div>
-  <div id="compassStatus">Kuzey modu aktif (sensör bekleniyor)</div>
-  <div id="compassControls">
-    <button type="button" class="cmp-btn" id="btnCompassSensor">Sensör Aç</button>
-    <button type="button" class="cmp-btn active" id="btnCompassLock">Kuzey Kilidi</button>
-  </div>
-  <div id="compassManualWrap">
-    <label for="compassManualSlider"><span>Manuel Baş Açısı</span><span id="compassManualVal">0°</span></label>
-    <input type="range" id="compassManualSlider" min="0" max="359" value="0" />
-  </div>
-</div>
+
 </body>
 </html>
