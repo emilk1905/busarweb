@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SAR MAP Web (MQTT + 4-FSK / 2-FSK APK v1)</title>
+  <title>SAR MAP Web (MQTT + 4-FSK / 2-FSK APK v1.0.1)</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
@@ -511,6 +511,25 @@
   .qm-btn.urgent:hover { background: #fecaca; }
   .qm-cd { display: none; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; font-size: 12px; }
   .qm-cd.show { display: flex; }
+  .chat-unread { display:inline-block; min-width:16px; padding:0 4px; border-radius:8px; background:#dc2626; color:#fff; font-size:10px; line-height:16px; margin-left:3px; }
+  .chat-feed { margin-top:8px; height:min(52vh, 460px); overflow-y:auto; background:var(--panel-2); border:1px solid var(--border); border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .chat-msg { max-width:82%; padding:6px 8px; border-radius:8px; font-size:12.5px; line-height:1.35; word-break:break-word; white-space:pre-wrap; }
+  .chat-msg.other { align-self:flex-start; background:#243040; color:var(--text); border-top-left-radius:2px; }
+  .chat-msg.mine { align-self:flex-end; background:#1d4ed8; color:#fff; border-top-right-radius:2px; }
+  .chat-meta { font-size:10.5px; opacity:.75; margin-bottom:2px; white-space:normal; }
+  .chat-foot { font-size:10.5px; opacity:.8; text-align:right; margin-top:2px; white-space:normal; }
+  .chat-tick.read { color:#86efac; font-weight:700; }
+  .chat-sys { align-self:center; max-width:92%; text-align:center; font-size:11px; color:var(--muted); background:transparent; padding:2px 6px; white-space:normal; }
+  .chat-alert { align-self:center; max-width:92%; padding:7px 10px; border-radius:8px; background:#7c2d12; color:#ffedd5; font-size:12px; border:1px solid #ea580c; white-space:pre-wrap; word-break:break-word; }
+  .chat-alert.CRITICAL { background:#7f1d1d; border-color:#dc2626; color:#fee2e2; }
+  .chat-alert.INFO { background:#1e3a5f; border-color:#3b82f6; color:#dbeafe; }
+  .chat-alert.mine { align-self:flex-end; }
+  .chat-alert button { margin-top:5px; }
+  .chat-input-row { display:flex; gap:6px; margin-top:8px; align-items:stretch; }
+  .chat-input-row textarea { flex:1; resize:vertical; min-height:38px; }
+  .presence { font-size:10.5px; }
+  .presence.on { color:#22c55e; }
+  .presence.off { color:var(--muted); }
   .qm-item { padding: 5px 6px; border-radius: 6px; background: #f1f5f9; border-left: 3px solid #2563eb; margin-top: 4px; font-size: 11.5px; color: #0f172a; }
   .qm-item.urgent { background: #fef2f2; border-left-color: #dc2626; color: #7f1d1d; font-weight: 600; }
   .qm-badge { display: inline-block; padding: 1px 4px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #0f172a; color: #fff; margin-right: 4px; }
@@ -667,6 +686,7 @@
 
   <div class="tabs">
     <button class="tab active" data-tab="objects">Harita/Nesne</button>
+    <button class="tab" data-tab="chat">Mesajlar <span id="chatUnread" class="chat-unread" style="display:none;"></span></button>
     <button class="tab" data-tab="mqtt">MQTT</button>
     <button class="tab" data-tab="fsk">4/2-FSK</button>
     <button class="tab" data-tab="logs">Kayıtlar</button>
@@ -835,12 +855,44 @@
     </div>
   </div>
 
+  <!-- TAB: CHAT (§9–§11) -->
+  <div class="pane" id="tab-chat">
+    <div class="card">
+      <h3>Mesajlaşma</h3>
+      <div class="row">
+        <div>
+          <label style="margin-top:0;">Konuşma</label>
+          <select id="chatConv"></select>
+        </div>
+        <div>
+          <label style="margin-top:0;">Yeni özel konuşma</label>
+          <div style="display:flex;gap:4px;">
+            <input id="chatNewPeer" type="text" maxlength="40" placeholder="Çağrı adı / ClientID" />
+            <button id="btnChatNewPeer" class="sm">Aç</button>
+          </div>
+        </div>
+      </div>
+      <div id="chatConvInfo" class="hint"></div>
+      <div id="chatFeed" class="chat-feed"></div>
+      <div class="chat-input-row">
+        <textarea id="chatText" maxlength="500" rows="2" placeholder="Mesaj yazın (Enter: gönder, Shift+Enter: yeni satır)"></textarea>
+        <button id="btnChatSend" class="primary">Gönder</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:6px;">
+        <span class="hint" style="margin:0;" id="chatCharCount">0 / 500</span>
+        <button id="btnChatClear" class="sm">Temizle (yerel)</button>
+      </div>
+      <div class="hint">Özel mesajlar şifreli değildir: herkes alır, diğer istemciler gizler. Tikler: 🕓 gönderilmedi · ✓ broker'a iletildi · ✓✓ alıcıya teslim edildi · ✓✓ Anlaşıldı (kişiye uyarı onaylandı).</div>
+    </div>
+  </div>
+
   <!-- TAB: MQTT -->
   <div class="pane" id="tab-mqtt">
     <div class="card">
       <h3>Ekip / Çağrı Adı</h3>
       <label style="margin-top:0;">Harita etiketi (<code>sender</code>, maks 40 karakter)</label>
       <input id="senderName" type="text" value="Web-1" maxlength="40" placeholder="Örn: Ekip-1, TA1CLR" />
+      <div class="hint" id="clientIdPreview"></div>
     </div>
 
     <div class="card">
@@ -857,12 +909,12 @@
           <input id="mqttOpsId" type="text" value="genel" maxlength="64" placeholder="genel" />
         </div>
       </div>
-      <label>Kullanıcı Adı</label>
-      <input id="mqttUser" type="text" maxlength="64" placeholder="EMQX kullanıcı adı" />
+      <label>Kullanıcı Adı (herkes için ortak)</label>
+      <input id="mqttUser" type="text" maxlength="64" value="Busar" placeholder="Busar" />
       <label>Parola (tarayıcıda saklanmaz)</label>
       <input id="mqttPass" type="password" placeholder="Parola" />
-      <label>Client ID (opsiyonel — girilirse birebir kullanılır)</label>
-      <input id="mqttClientId" type="text" placeholder="Otomatik: sarweb-..." />
+      <label>Bağlantı Client ID (kullanılmıyor — broker ACL gereği Ekip / Çağrı Adı'ndan türetilir)</label>
+      <input id="mqttClientId" type="text" placeholder="Kullanılmıyor: Client ID = Ekip / Çağrı Adı" />
 
       <details style="margin-top:8px;">
         <summary style="cursor:pointer;font-size:11px;color:var(--muted);">Gelişmiş / Teşhis</summary>
@@ -872,6 +924,7 @@
           <input id="mqttListenAllOps" type="checkbox" />
           <span>Tüm operasyon kodlarını dinle (<code>ops/+</code> teşhis)</span>
         </label>
+        <div class="hint">Topic yapısı (uygulama v1.0.1+): konum <code>…/u/&lt;ClientID&gt;/pos</code>; POI/çizim <code>…/u/&lt;Sahip&gt;/&lt;poi|shape&gt;/&lt;id&gt;</code>; uyarı/ACK/mesaj <code>…/u/&lt;ClientID&gt;/&lt;alert|ack|msg&gt;/&lt;id&gt;</code> — hepsi retained. Silme = aynı topic'e boş retained mesaj.</div>
         <div class="hint">APK v1 şeması: <code>shape</code> renkleri 32-bit imzalı ARGB tamsayı ve <code>pts</code> alanı <code>[[lat,lon],...]</code> olarak çift yönlü eşleşir. <code>pos/poi/shape</code> sınırları: maks 32 KB / 200 nokta.</div>
       </details>
 
@@ -1236,10 +1289,39 @@
 <script>
 (() => {
   'use strict';
+  // Sandbox'lı çerçevelerde (allow-same-origin yok) veya gizlilik ayarlarında window.localStorage
+  // erişimi SecurityError fırlatır ve tüm script durur. Bu durumda bellek içi yedek kullanılır.
+  const localStorage = (() => {
+    try {
+      const s = window.localStorage;
+      const k = '__sarmap_probe__';
+      s.setItem(k, '1'); s.removeItem(k);
+      return s;
+    } catch (_) {
+      const mem = new Map();
+      return {
+        getItem: k => (mem.has(String(k)) ? mem.get(String(k)) : null),
+        setItem: (k, v) => { mem.set(String(k), String(v)); },
+        removeItem: k => { mem.delete(String(k)); },
+        clear: () => mem.clear()
+      };
+    }
+  })();
 
   const TRACK_PALETTE = ['#38bdf8', '#fb923c', '#f472b6', '#2dd4bf', '#facc15', '#a78bfa', '#4ade80'];
   const APK_MAX_PAYLOAD_BYTES = 32768;
   const APK_MAX_SHAPE_POINTS = 200;
+  // Mesaj ömürleri (gönderici ts'ine göre; mobil v1.0.1+ ile aynı)
+  const HOUR_MS = 60 * 60 * 1000;
+  const MESSAGE_MAX_AGE_MS = 24 * HOUR_MS;        // konum, uyarı, ACK, hızlı mesaj
+  const OBJECT_MAX_AGE_MS = 7 * 24 * HOUR_MS;     // POI, sektör, çizgi (rota), kerteriz
+  const GEOFENCE_ALERT_MAX_AGE_MS = 60 * 1000;    // geofence ihlal / dönüş POI'si
+  const GEOFENCE_BREACH_PREFIX = '[İHLAL]';
+  const GEOFENCE_RETURN_PREFIX = '[DÖNDÜ]';
+  function isGeofencePoiTitle(title) {
+    const t = String(title || '');
+    return t.startsWith(GEOFENCE_BREACH_PREFIX) || t.startsWith(GEOFENCE_RETURN_PREFIX);
+  }
 
   // Exact PoiIconType enum from PacketCodec_2.kt
   const POI_ICONS = [
@@ -1290,6 +1372,10 @@
     const key = String(val || '').trim().toUpperCase();
     const found = POI_ICONS.find(x => x.key === key);
     if (found) return found;
+    // Eski mobil anahtarları (uygulama < v1.0.1)
+    const LEGACY = { EV: 'SHELTER', KAMP: 'BASE_CAMP', ILKYARDIM: 'VICTIM', DELIL: 'CLUE', IZ: 'CHECKPOINT',
+      ARABA: 'VEHICLE', ACIL_DURUM: 'VICTIM', KOMUTA_MERKEZI: 'BASE_CAMP' };
+    if (LEGACY[key]) return POI_ICONS.find(x => x.key === LEGACY[key]);
     if (key.includes('CAMP')) return POI_ICONS[3];
     if (key.includes('WATER') || key.includes('SU')) return POI_ICONS[4];
     if (key.includes('HAZ') || key.includes('WARN') || key.includes('DANGER')) return POI_ICONS[2];
@@ -1389,6 +1475,7 @@
     mqttReconnectTimer: null,
     mqttReconnectAttempt: 0,
     activeSubTopic: null,
+    retainedCleanupsThisSession: 0,
     txRateTokens: [],
     rxRateTokens: [],
     rxFloodDropCount: 0,
@@ -1521,10 +1608,377 @@
     else for (let i = 0; i < byteLen; i++) arr[i] = Math.floor(Math.random() * 256);
     return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
   }
-  function makeObjectId(tag) {
-    const u = ($('mqttUser').value.trim() || $('senderName').value.trim() || 'web').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || 'web';
-    return `${u}_${tag}_${randomHex(5)}`.slice(0, 64);
+  // MQTT kimliği (mobil v1.0.1+ ManagedMqttConfig.clientIdFor ile birebir):
+  // herkes aynı kullanıcı adıyla bağlanır, kişiyi "Ekip / Çağrı Adı"ndan türeyen ClientID ayırır.
+  const MQTT_SHARED_USERNAME = 'Busar';
+  function clientIdFor(callsign) {
+    const out = String(callsign || '').trim()
+      .replace(/\s+/g, '-')
+      .replace(/[\/+#]/g, '-')
+      .replace(/[\x00-\x1f\x7f-\x9f]/g, '')
+      .slice(0, 40);
+    return out.trim() ? out : MQTT_SHARED_USERNAME;
   }
+  function getClientId() { return clientIdFor($('senderName') ? $('senderName').value : ''); }
+  // Nesne id biçimi: <ClientID>_<poi|shp>_<10 hex>
+  const OBJECT_ID_REGEX = /^(.+)_(poi|shp)_[0-9a-f]{10}$/;
+  function makeObjectId(tag) {
+    return `${getClientId()}_${tag}_${randomHex(5)}`;
+  }
+  function objectOwnerFromId(id) {
+    const m = OBJECT_ID_REGEX.exec(String(id || ''));
+    return m ? m[1] : null;
+  }
+  // Retained kopyanın topic segmenti: id'deki sahip ClientID; eski biçimli id'lerde kendi ClientID'miz.
+  function objectOwnerSegment(id) {
+    const owner = objectOwnerFromId(id);
+    return (owner && isValidMqttSegment(owner) && owner.toLowerCase() !== MQTT_SHARED_USERNAME.toLowerCase())
+      ? owner : getClientId();
+  }
+  // Silme yalnızca oluşturana açık. Sahibi id'den okunamayan nesneler (eski / içe aktarılan / FSK) yerelde silinebilir.
+  function isOwnObject(obj) {
+    if (!obj) return false;
+    const owner = objectOwnerFromId(obj.id);
+    if (owner && owner.toLowerCase() !== MQTT_SHARED_USERNAME.toLowerCase()) return owner.toLowerCase() === getClientId().toLowerCase();
+    return obj.src !== 'MQTT';
+  }
+  // ---------------- MESAJLAŞMA (chat / DM / rcpt) — mobil v1.0.1+ §9–§12 ----------------
+  const ONLINE_WINDOW_MS = 5 * 60 * 1000;
+  const CHAT_MAX_TEXT = 500;
+  const RCPT_SENT_STORE_KEY = 'sarmap_rcptSent';
+  const lastSeen = new Map(); // küçük harf çağrı adı / ClientID -> son payload ts'i
+  const chat = {
+    items: new Map(),       // id -> mesaj / uyarı / onay satırı
+    conv: '',               // '' = Genel (herkes), aksi halde peerKey
+    peers: new Map(),       // peerKey -> görünen ad
+    unread: new Map(),      // convKey -> okunmamış sayısı
+    rcptRefs: new Set(),    // bana gelen rcpt'lerin ref'leri (mesaj sonradan gelirse ✓✓ için)
+    ackedAlerts: new Map(), // alertId -> Set(onaylayanlar)
+    cleared: new Set(),     // "Temizle" ile yerelden kaldırılan id'ler (retained tekrar gelince eklenmez)
+    rcptSent: new Set()     // rcpt gönderdiğim ref'ler (mesaj başına bir kez, yeniden başlatmada da)
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(RCPT_SENT_STORE_KEY) || '[]');
+    if (Array.isArray(saved)) saved.forEach(r => chat.rcptSent.add(String(r)));
+  } catch (_) {}
+  function persistRcptSent() {
+    try { localStorage.setItem(RCPT_SENT_STORE_KEY, JSON.stringify([...chat.rcptSent].slice(-500))); } catch (_) {}
+  }
+
+  // ---- Kimlik / çevrimiçi ----
+  function myNames() {
+    return [($('senderName').value || '').trim().toLowerCase(), getClientId().toLowerCase()].filter(Boolean);
+  }
+  function isMeName(name) {
+    const k = String(name || '').trim().toLowerCase();
+    return !!k && myNames().includes(k);
+  }
+  // Çağrı adı ("Ali X") ve ClientID ("Ali-X") aynı konuşmaya düşsün.
+  function peerKey(name) { return clientIdFor(name).toLowerCase(); }
+  function markSeen(sender, topicUser, ts) {
+    const t = Math.min(Number(ts) || 0, Date.now());
+    if (!(t > 0)) return;
+    [sender, topicUser].forEach(n => {
+      const k = String(n || '').trim();
+      if (!k) return;
+      [k.toLowerCase(), peerKey(k)].forEach(key => {
+        if ((lastSeen.get(key) || 0) < t) lastSeen.set(key, t);
+      });
+    });
+  }
+  function lastSeenOf(name) {
+    const k = String(name || '').trim();
+    if (!k) return 0;
+    return Math.max(lastSeen.get(k.toLowerCase()) || 0, lastSeen.get(peerKey(k)) || 0);
+  }
+  function fmtAgo(tsMs) {
+    const diff = Math.max(0, Date.now() - tsMs);
+    if (diff < 60000) return 'az önce';
+    if (diff < 3600000) return `${Math.floor(diff / 60000)} dk önce`;
+    if (diff < 86400000) return `${Math.floor(diff / 3600000)} sa önce`;
+    return new Date(tsMs).toLocaleString('tr-TR');
+  }
+  function isOnline(name) {
+    const t = lastSeenOf(name);
+    return t > 0 && (Date.now() - t) <= ONLINE_WINDOW_MS;
+  }
+  function presenceHtml(name) {
+    const t = lastSeenOf(name);
+    if (!t) return '<span class="presence off">son görülme bilinmiyor</span>';
+    if (isOnline(name)) return '<span class="presence on">● çevrimiçi</span>';
+    return `<span class="presence off">son görülme ${esc(fmtAgo(t))}</span>`;
+  }
+
+  // ---- Konum: hız / rakım / yön (§12) ----
+  const COMPASS8_TR = ['K', 'KD', 'D', 'GD', 'G', 'GB', 'B', 'KB'];
+  function compass8(deg) {
+    const d = ((Number(deg) % 360) + 360) % 360;
+    return COMPASS8_TR[Math.round(d / 45) % 8];
+  }
+  function fmtMotion(m) {
+    if (!m) return '';
+    const parts = [];
+    if (Number.isFinite(m.spd)) parts.push(`Hız ${Math.round(m.spd * 3.6)} km/sa`);
+    if (Number.isFinite(m.alt)) parts.push(`Rakım ${Math.round(m.alt)} m`);
+    if (Number.isFinite(m.hdg)) parts.push(`Yön ${Math.round(m.hdg) % 360}° ${compass8(m.hdg)}`);
+    return parts.join(' • ');
+  }
+
+  // ---- Sohbet kayıtları ----
+  const STATUS_RANK = { error: -1, pending: 0, sent: 1, delivered: 2, acked: 3 };
+  function registerPeer(name) {
+    const n = String(name || '').trim().slice(0, 40);
+    if (!n || isMeName(n)) return '';
+    const key = peerKey(n);
+    chat.peers.set(key, n);
+    return key;
+  }
+  function chatSetStatus(id, status) {
+    const it = chat.items.get(id);
+    if (!it || !it.mine) return;
+    if (status === 'error') { if (it.status === 'pending') it.status = 'error'; }
+    else if ((STATUS_RANK[status] ?? 0) > (STATUS_RANK[it.status] ?? 0)) it.status = status;
+    renderChat();
+  }
+  function chatAdd(item, notify) {
+    if (chat.cleared.has(item.id)) return;
+    chat.items.set(item.id, item);
+    if (!item.mine && item.kind !== 'sys') {
+      const visible = isChatVisible() && chat.conv === item.convKey;
+      if (!visible) chat.unread.set(item.convKey, (chat.unread.get(item.convKey) || 0) + 1);
+      if (notify) {
+        playRemoteAlertTone('INFO');
+        if (!visible) toast(`💬 ${item.sender}${item.convKey ? ' (özel)' : ''}: ${item.text.slice(0, 80)}`, 3500);
+      }
+    }
+    renderChat();
+  }
+  // DM / kişiye uyarı görünürlüğü (§10): target doluysa yalnızca gönderen ve alıcı görür.
+  function chatVisible(target, mine) {
+    return !target || mine || isMeName(target);
+  }
+  function chatOnChat(m) {
+    const prev = chat.items.get(m.id);
+    if (prev) {
+      if (m.mine) chatSetStatus(m.id, 'sent'); // kendi mesajımız broker'dan geri geldi: ✓
+      return;
+    }
+    if (!chatVisible(m.target, m.mine)) return;
+    const convKey = m.target ? registerPeer(m.mine ? m.target : m.sender) : '';
+    if (m.target && !convKey) return;
+    if (!m.mine && m.target) registerPeer(m.sender);
+    let status = m.mine ? 'sent' : null;
+    if (m.mine && m.target && chat.rcptRefs.has(m.id)) status = 'delivered';
+    chatAdd({ id: m.id, kind: 'chat', sender: m.sender, target: m.target, text: m.text, ts: m.ts, mine: m.mine, status, convKey },
+      !m.mine && !m.missed);
+    if (!m.mine && m.target && isMeName(m.target)) sendRcptOnce(m.id, m.sender);
+  }
+  function chatOnAlert(a) {
+    const prev = chat.items.get(a.alertId);
+    if (prev) {
+      if (a.mine) chatSetStatus(a.alertId, 'sent');
+      return;
+    }
+    if (!chatVisible(a.target, a.mine)) return;
+    const convKey = a.target ? registerPeer(a.mine ? a.target : a.sender) : '';
+    if (a.target && !convKey) return;
+    let status = a.mine ? (a.status || 'sent') : null;
+    if (a.mine && a.target && chat.rcptRefs.has(a.alertId)) status = 'delivered';
+    const acked = chat.ackedAlerts.get(a.alertId);
+    if (a.mine && acked && acked.size) status = 'acked';
+    chatAdd({ id: a.alertId, kind: 'alert', sender: a.sender, target: a.target, text: a.msg, severity: a.severity,
+      ts: a.ts, mine: a.mine, status, convKey, myAck: false }, false); // ses / banner mevcut uyarı motorunda
+    if (!a.mine && a.target && isMeName(a.target)) sendRcptOnce(a.alertId, a.sender);
+  }
+  function chatOnAck(k) {
+    const key = 'ack:' + (k.id || `${k.alertId}:${k.sender}`);
+    if (chat.items.has(key)) return;
+    if (!chat.ackedAlerts.has(k.alertId)) chat.ackedAlerts.set(k.alertId, new Set());
+    chat.ackedAlerts.get(k.alertId).add(k.sender);
+    const rel = chat.items.get(k.alertId);
+    if (!rel) return; // ilgili uyarı bu cihazda görünmüyor: onay satırı da gösterilmez
+    if (rel.mine && !k.mine) rel.status = 'acked';
+    if (!rel.mine && k.mine) rel.myAck = true;
+    const what = rel.text.length > 40 ? rel.text.slice(0, 40) + '…' : rel.text;
+    const text = k.mine
+      ? `✓ Anlaşıldı gönderildi: "${what}"${k.note ? ' — ' + k.note : ''}`
+      : `✓ ${k.sender} onayladı: "${what}"${k.note ? ' — ' + k.note : ''}`;
+    chatAdd({ id: key, kind: 'sys', sender: k.sender, target: '', text, ts: k.ts, mine: k.mine, status: null, convKey: rel.convKey }, false);
+  }
+  function chatOnRcpt(r) {
+    if (r.mine) { if (!chat.rcptSent.has(r.ref)) { chat.rcptSent.add(r.ref); persistRcptSent(); } return; }
+    if (!isMeName(r.target)) return; // bana ait olmayan rcpt gizlenir
+    chat.rcptRefs.add(r.ref);
+    chatSetStatus(r.ref, 'delivered');
+  }
+  function sendRcptOnce(ref, toName) {
+    if (!ref || chat.rcptSent.has(ref)) return;
+    if (!state.mqttClient || !state.mqttClient.connected) return;
+    const id = makeObjectId('rcpt');
+    const payload = {
+      v: 1, type: 'rcpt', id,
+      sender: (($('senderName').value || '').trim() || 'Web-1').slice(0, 40),
+      ts: Math.max(1, Math.floor(Date.now())),
+      ref: String(ref).slice(0, 64), target: String(toName || '').trim().slice(0, 40)
+    };
+    if (!payload.target) return;
+    markSent(id, payload.ts);
+    if (mqttPublish('rcpt', payload, 1, true, true, { itemId: id })) {
+      chat.rcptSent.add(ref);
+      persistRcptSent();
+    }
+  }
+
+  // ---- Gönderme ----
+  function sendChatMessage() {
+    const text = $('chatText').value.trim();
+    if (!text) return;
+    if (text.length > CHAT_MAX_TEXT) { toast(`Mesaj en fazla ${CHAT_MAX_TEXT} karakter olabilir.`); return; }
+    if (!state.mqttClient || !state.mqttClient.connected) { toast('MQTT bağlı değil: mesaj gönderilemedi.'); return; }
+    const target = chat.conv ? (chat.peers.get(chat.conv) || chat.conv).slice(0, 40) : '';
+    const sender = (($('senderName').value || '').trim() || 'Web-1').slice(0, 40);
+    const id = makeObjectId('chat');
+    const ts = Math.max(1, Math.floor(Date.now()));
+    const payload = { v: 1, type: 'chat', id, sender, ts, text };
+    if (target) payload.target = target;
+    chat.items.set(id, { id, kind: 'chat', sender, target, text, ts, mine: true, status: 'pending', convKey: chat.conv });
+    const ok = mqttPublish('chat', payload, 1, true, false, {
+      itemId: id, onDone: err => { if (err) chatSetStatus(id, 'error'); }
+    });
+    if (!ok) chat.items.get(id).status = 'error';
+    else $('chatText').value = '';
+    updateChatCharCount();
+    renderChat(true);
+  }
+  function sendAckFromChat(alertId) {
+    const it = chat.items.get(alertId);
+    if (!it || it.mine) return;
+    if (!state.mqttClient || !state.mqttClient.connected) { toast('MQTT bağlı değil: onay gönderilemedi.'); return; }
+    const sender = (($('senderName').value || '').trim() || 'Web-1').slice(0, 40);
+    const ackId = makeObjectId('ack');
+    const ts = Math.max(1, Math.floor(Date.now()));
+    const payload = { v: 1, type: 'ack', id: ackId, sender, ts, alertId: alertId.slice(0, 64), target: String(it.sender || '').slice(0, 40) };
+    boundedCacheAdd(state.ackDedupCache, `${alertId}::${sender}`, 200);
+    markSent(ackId, ts);
+    if (mqttPublish('ack', payload, 1, true, false, { itemId: ackId })) {
+      chatOnAck({ id: ackId, alertId, sender, target: payload.target, note: '', ts, mine: true });
+      if (state.activeRemoteAlert && state.activeRemoteAlert.alertId === alertId) popNextRemoteAlert();
+      toast('Anlaşıldı (ACK) gönderildi.');
+    }
+  }
+
+  // ---- Görünüm ----
+  function isChatVisible() { return $('tab-chat') && $('tab-chat').classList.contains('active'); }
+  function tickHtml(it) {
+    if (!it.mine) return '';
+    if (it.status === 'error') return '<span title="Gönderilemedi">⚠ gönderilemedi</span>';
+    if (it.status === 'pending') return '<span title="Henüz gönderilmedi">🕓</span>';
+    if (!it.convKey) return '<span class="chat-tick" title="Broker\'a iletildi">✓</span>'; // genel: yalnız tek ✓
+    if (it.status === 'acked') return '<span class="chat-tick read" title="Alıcı onayladı">✓✓ Anlaşıldı</span>';
+    if (it.status === 'delivered') return '<span class="chat-tick" title="Alıcıya teslim edildi">✓✓</span>';
+    return '<span class="chat-tick" title="Broker\'a iletildi">✓</span>';
+  }
+  function fmtChatTime(ts) {
+    const d = new Date(ts);
+    const hhmm = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    return (Date.now() - ts) > 20 * HOUR_MS ? `${d.toLocaleDateString('tr-TR')} ${hhmm}` : hhmm;
+  }
+  function renderChatConvSelect() {
+    const sel = $('chatConv');
+    if (!sel) return;
+    for (const u of state.users.values()) registerPeer(u.sender);
+    const keys = [...chat.peers.keys()].sort((a, b) => {
+      const la = lastActivity(a), lb = lastActivity(b);
+      return lb - la || chat.peers.get(a).localeCompare(chat.peers.get(b), 'tr');
+    });
+    const opt = (key, label) => {
+      const n = chat.unread.get(key) || 0;
+      return `<option value="${esc(key)}"${key === chat.conv ? ' selected' : ''}>${esc(label)}${n ? ` (${n})` : ''}</option>`;
+    };
+    let html = opt('', 'Genel (herkes)');
+    if (keys.length) html += '<optgroup label="Özel mesajlar">' + keys.map(k => {
+      const name = chat.peers.get(k);
+      return opt(k, `${isOnline(name) ? '● ' : ''}${name}`);
+    }).join('') + '</optgroup>';
+    if (chat.conv && !chat.peers.has(chat.conv)) chat.conv = '';
+    sel.innerHTML = html;
+    sel.value = chat.conv;
+  }
+  function lastActivity(convKey) {
+    let t = 0;
+    for (const it of chat.items.values()) if (it.convKey === convKey && it.ts > t) t = it.ts;
+    return t;
+  }
+  function renderChat(forceScroll = false) {
+    const feed = $('chatFeed');
+    if (!feed) return;
+    if (isChatVisible()) chat.unread.delete(chat.conv);
+    const total = [...chat.unread.values()].reduce((a, b) => a + b, 0);
+    const badge = $('chatUnread');
+    if (badge) { badge.textContent = total > 99 ? '99+' : String(total); badge.style.display = total ? '' : 'none'; }
+    if (!isChatVisible() && !forceScroll) return;
+    renderChatConvSelect();
+    const info = $('chatConvInfo');
+    if (info) {
+      info.innerHTML = chat.conv
+        ? `Özel konuşma: <b>${esc(chat.peers.get(chat.conv) || chat.conv)}</b> · ${presenceHtml(chat.peers.get(chat.conv) || chat.conv)}`
+        : 'Genel sohbet: operasyondaki (<code>' + esc(getOpsId()) + '</code>) herkes görür.';
+    }
+    const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
+    const items = [...chat.items.values()].filter(it => it.convKey === chat.conv).sort((a, b) => a.ts - b.ts);
+    feed.innerHTML = items.length === 0 ? '<div class="chat-sys">Henüz mesaj yok.</div>' : items.map(it => {
+      const time = esc(fmtChatTime(it.ts));
+      if (it.kind === 'sys') return `<div class="chat-sys">${esc(it.text)} · ${time}</div>`;
+      if (it.kind === 'alert') {
+        const tgt = it.target ? `→ ${esc(it.target)}` : '→ Herkes';
+        const ackBtn = (!it.mine && !it.myAck)
+          ? `<div><button class="sm" data-chat-ack="${esc(it.id)}">Anlaşıldı${it.target ? ' — onay gönder' : ''}</button></div>` : '';
+        return `<div class="chat-alert ${esc(it.severity)}${it.mine ? ' mine' : ''}">` +
+          `<div class="chat-meta">⚠ ${it.target ? 'KİŞİYE UYARI' : 'UYARI'} [${esc(it.severity)}] · <b>${esc(it.mine ? 'Ben' : it.sender)}</b> ${tgt}</div>` +
+          `${esc(it.text)}<div class="chat-foot">${time} ${tickHtml(it)}</div>${ackBtn}</div>`;
+      }
+      return `<div class="chat-msg ${it.mine ? 'mine' : 'other'}">` +
+        (it.mine ? '' : `<div class="chat-meta"><b>${esc(it.sender)}</b></div>`) +
+        `${esc(it.text)}<div class="chat-foot">${time} ${tickHtml(it)}</div></div>`;
+    }).join('');
+    if (forceScroll || nearBottom) feed.scrollTop = feed.scrollHeight;
+  }
+  function openChatWith(name) {
+    const key = registerPeer(name);
+    if (!key) { toast('Kendinize özel mesaj gönderemezsiniz.'); return; }
+    chat.conv = key;
+    const tabBtn = document.querySelector('.tab[data-tab="chat"]');
+    if (tabBtn) tabBtn.click();
+    if (typeof openMobileDrawer === 'function' && window.innerWidth <= 768) { try { openMobileDrawer(); } catch (_) {} }
+    renderChat(true);
+    setTimeout(() => { try { $('chatText').focus(); } catch (_) {} }, 50);
+  }
+  function updateChatCharCount() {
+    if ($('chatCharCount')) $('chatCharCount').textContent = `${$('chatText').value.trim().length} / ${CHAT_MAX_TEXT}`;
+  }
+  $('btnChatSend').addEventListener('click', sendChatMessage);
+  $('chatText').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChatMessage(); }
+  });
+  $('chatText').addEventListener('input', updateChatCharCount);
+  $('chatConv').addEventListener('change', () => { chat.conv = $('chatConv').value; renderChat(true); });
+  $('btnChatNewPeer').addEventListener('click', () => {
+    const n = $('chatNewPeer').value.trim();
+    if (!n) return;
+    $('chatNewPeer').value = '';
+    openChatWith(n);
+  });
+  $('btnChatClear').addEventListener('click', () => {
+    for (const [id, it] of chat.items) if (it.convKey === chat.conv) { chat.cleared.add(id); chat.items.delete(id); }
+    renderChat(true);
+  });
+  $('chatFeed').addEventListener('click', e => {
+    const b = e.target.closest ? e.target.closest('button[data-chat-ack]') : null;
+    if (b) sendAckFromChat(b.dataset.chatAck);
+  });
+  document.querySelector('.tab[data-tab="chat"]').addEventListener('click', () => setTimeout(() => renderChat(true), 0));
+  setInterval(() => { if (isChatVisible()) renderChat(); }, 30000);
+
   function markSent(id, ts) {
     if (!id) return;
     state.dedup.set(id, Number(ts) || Date.now());
@@ -1604,12 +2058,14 @@
   }
   function updateTopicPreview() {
     const ops = getOpsId();
-    const usr = $('mqttUser').value.trim() || '<username>';
+    const cid = getClientId();
     $('mqttTopicPreview').innerHTML =
-      `Yayın kökü: <code>sektor/v1/ops/${esc(ops)}/u/${esc(usr)}/</code><br>` +
+      `Yayın kökü: <code>sektor/v1/ops/${esc(ops)}/u/${esc(cid)}/</code><br>` +
       `Dinlenen: <code>${esc(getSubTopic())}</code>`;
+    if ($('clientIdPreview')) $('clientIdPreview').innerHTML = `MQTT ClientID (topic kimliği): <code>${esc(cid)}</code>`;
   }
   updateTopicPreview();
+  $('senderName').addEventListener('input', updateTopicPreview);
 
   // ---------------- TABS & MOBILE DRAWER ----------------
   document.querySelectorAll('.tab').forEach(btn => {
@@ -2201,9 +2657,14 @@
       }).addTo(state.layers.tracks);
     }
   }
-  function setMyPos(lat, lon, centerMap = false, tsOverride = null) {
+  function motionFromCoords(c) {
+    if (!c) return null;
+    const num = v => (v === null || v === undefined || !Number.isFinite(Number(v))) ? null : Number(v);
+    return { spd: num(c.speed), alt: num(c.altitude), hdg: num(c.heading) };
+  }
+  function setMyPos(lat, lon, centerMap = false, tsOverride = null, motion = null) {
     const ts = tsOverride || Date.now();
-    state.myPos = { lat, lon, ts };
+    state.myPos = { lat, lon, ts, motion };
     appendTrackPoint(state.myTrack, lat, lon, ts);
     renderMyTrack();
     $('myPosInfo').textContent = `Konum: ${lat.toFixed(6)}, ${lon.toFixed(6)} (${state.myTrack.length} iz)`;
@@ -2222,7 +2683,7 @@
   $('btnMyGps').addEventListener('click', () => {
     if (!navigator.geolocation) { toast('Tarayıcı GPS desteklemiyor.'); return; }
     navigator.geolocation.getCurrentPosition(pos => {
-      setMyPos(pos.coords.latitude, pos.coords.longitude, true, pos.timestamp || Date.now());
+      setMyPos(pos.coords.latitude, pos.coords.longitude, true, pos.timestamp || Date.now(), motionFromCoords(pos.coords));
       log(`GPS alındı: ${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`);
     }, err => { toast('GPS hatası: ' + err.message); log('GPS hatası: ' + err.message, 'ERR'); },
     { enableHighAccuracy: true, timeout: 10000 });
@@ -2282,7 +2743,7 @@
     if (state.geoWatchId === null && navigator.geolocation) {
       state.geoWatchId = navigator.geolocation.watchPosition(pos => {
         const lat = pos.coords.latitude, lon = pos.coords.longitude;
-        setMyPos(lat, lon, false, pos.timestamp || Date.now());
+        setMyPos(lat, lon, false, pos.timestamp || Date.now(), motionFromCoords(pos.coords));
         if ($('chkLiveMqttTrack').checked) maybePublishLiveMqttPos(lat, lon, false);
       }, err => log('GPS izleme hatası: ' + err.message, 'WARN'), {
         enableHighAccuracy: true, maximumAge: wantGf ? 1000 : 5000, timeout: 15000
@@ -2391,13 +2852,16 @@
         if ($('chkGfVibrate').checked && navigator.vibrate) navigator.vibrate(450);
         log(`GEOFENCE İHLAL: ${obj.title} dışındasınız (${distTxt}, dönüş ${brgTxt})`, 'WARN');
         if ($('chkGfShareMqtt').checked && state.mqttClient && state.mqttClient.connected) {
-          mqttPublish('geofence', {
-            v: 1, type: 'geofence', id: makeObjectId('gf'),
-            sender: ($('senderName').value.trim() || 'Web-1').slice(0, 40),
-            ts: now, event: prev === 'OUTSIDE' ? 'REPEAT_ALERT' : 'EXITED',
-            sectorTitle: obj.title, distanceMeters: Math.round(closest.distM),
-            returnBearingDeg: Math.round(closest.bearingDeg), lat, lon
-          }, 1, false, true);
+          // Mobil uyumlu geofence ihlal POI'si: …/u/<ClientID>/poi, QoS 0, retained değil (ömür 60 sn).
+          const gfSender = ($('senderName').value.trim() || 'Web-1').slice(0, 40);
+          const gfShort = getClientId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12) || 'u';
+          mqttPublish('poi', {
+            v: 1, type: 'poi', id: `${gfShort}_geoalert_${String(obj.id).replace(/[^A-Za-z0-9]/g, '').slice(-10)}`,
+            sender: gfSender, ts: now, icon: 'HAZARD',
+            title: `${GEOFENCE_BREACH_PREFIX} ${obj.title || 'Sektör'} - ${gfSender.slice(0, 24)}`.slice(0, 120),
+            note: `Sınır dışı: ${Math.round(closest.distM)}m | Dönüş kerterizi: ${Math.round(closest.bearingDeg)}°`.slice(0, 400),
+            lat: Number(Number(lat).toFixed(7)), lon: Number(Number(lon).toFixed(7))
+          }, 0, false, true);
         }
       }
     }
@@ -2504,14 +2968,22 @@
       html: `<div class="sar-poi-pin" style="background:${col};color:#fff;">${iconDef.svg}</div>`
     });
   }
-  function makeArrowhead(lat, lon, bearingDeg, color) {
-    const tip = [lat, lon];
-    const sizeM = Math.max(40, Math.min(350, (19 - map.getZoom()) * 40 + 40));
-    return L.polygon([
-      tip,
-      calcDestination(lat, lon, (bearingDeg + 150) % 360, sizeM),
-      calcDestination(lat, lon, (bearingDeg + 210) % 360, sizeM)
-    ], { color, fillColor: color, fillOpacity: 0.95, weight: 1 });
+  // Ok ucu ekran pikseli cinsinden sabit boyutlu: her zoom seviyesinde aynı büyüklükte görünür.
+  // Yön, çizginin projeksiyondaki (ekrandaki) açısından alınır; uzun oklarda da çizgiyle tam hizalı olur.
+  function makeArrowhead(lat, lon, bearingDeg, color, fromLat, fromLon) {
+    let angleDeg = Number(bearingDeg) || 0;
+    if (Number.isFinite(fromLat) && Number.isFinite(fromLon)) {
+      const a = L.CRS.EPSG3857.project(L.latLng(fromLat, fromLon));
+      const b = L.CRS.EPSG3857.project(L.latLng(lat, lon));
+      if (a.distanceTo(b) > 0) angleDeg = Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI;
+    }
+    const fill = esc(parseColor(color, '#f59e0b'));
+    const html = `<svg width="22" height="22" viewBox="0 0 22 22" style="display:block;overflow:visible;transform:rotate(${angleDeg.toFixed(1)}deg);transform-origin:11px 1px;">` +
+      `<path d="M11 1 L19 21 L11 16 L3 21 Z" fill="${fill}" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+    return L.marker([lat, lon], {
+      icon: L.divIcon({ html, className: '', iconSize: [22, 22], iconAnchor: [11, 1] }),
+      keyboard: false
+    });
   }
   function popupHtml(obj) {
     let extra = '';
@@ -2548,12 +3020,17 @@
     const obj = state.objects.get(id);
     if (!obj) return;
     if (act === 'del') {
-      if (state.geofence.armedId === id) disarmGeofence();
-      if (state.goTo && state.goTo.active && state.goTo.id === id && typeof clearGoToTarget === 'function') clearGoToTarget();
-      if (obj.layer) state.layers.objects.removeLayer(obj.layer);
-      state.objects.delete(id);
-      renderLists();
-      log(`Nesne silindi: ${obj.title}`);
+      // Admin ekranı: herkesin nesnesini herkesten silebilir (tombstone sahibin topic'ine gider).
+      const hasRemoteCopy = Boolean(objectOwnerFromId(obj.id) || obj.mqttTopic);
+      removeObjectLocal(id);
+      if (hasRemoteCopy && publishObjectTombstone(obj)) {
+        log(`Nesne herkesten silindi: ${obj.title}${isOwnObject(obj) ? '' : ` (sahibi: ${objectOwnerFromId(obj.id) || obj.sender})`}`);
+      } else if (hasRemoteCopy) {
+        log(`Nesne yerelde silindi (MQTT bağlı değil, herkesten silinemedi): ${obj.title}`, 'WARN');
+        toast('MQTT bağlı değil: nesne yalnızca bu cihazda silindi.');
+      } else {
+        log(`Nesne silindi: ${obj.title}`);
+      }
     } else if (act === 'edit') {
       const label = obj.kind === 'POI' ? 'POI' : obj.kind === 'POLYGON' ? 'Sektör' : obj.kind === 'BEARING_ARROW' ? 'Kerteriz' : 'Çizgi';
       openObjDialog(label, obj, true);
@@ -2698,6 +3175,7 @@
     if (btn.dataset.uact === 'zoom') { map.setView([u.lat, u.lon], Math.max(map.getZoom(), 15)); flashTargetHighlight(u.lat, u.lon); if (window.innerWidth <= 768) closeMobileDrawer(); }
     else if (btn.dataset.uact === 'goto') { goToTarget(u.lat, u.lon, u.sender || 'Kullanıcı', 'USER', u.sender); if (window.innerWidth <= 768) closeMobileDrawer(); }
     else if (btn.dataset.uact === 'msg') focusSidebarTargetSection('msg', u.sender);
+    else if (btn.dataset.uact === 'dm') openChatWith(u.sender);
     else if (btn.dataset.uact === 'alert') focusSidebarTargetSection('alert', u.sender);
     else if (btn.dataset.uact === 'gpx') exportUserTrackGpx(u);
     else if (btn.dataset.uact === 'cleartrack') {
@@ -2753,7 +3231,7 @@
       const p2 = obj.pts?.[1] || calcDestination(obj.lat, obj.lon, obj.bearing || 0, obj.distance || 500);
       obj.pts = [p1, p2];
       const line = L.polyline([p1, p2], { color, weight: 3 });
-      const head = makeArrowhead(p2[0], p2[1], obj.bearing, color);
+      const head = makeArrowhead(p2[0], p2[1], obj.bearing, color, p1[0], p1[1]);
       layer = L.featureGroup([line, head]).bindPopup(() => popupHtml(obj));
       line.bindTooltip(`${esc(obj.title)} (${Number(obj.bearing).toFixed(0)}° / ${fmtDist(obj.distance)})`, { sticky: true, className: 'sector-label' });
     } else return;
@@ -2794,8 +3272,10 @@
         relLine = `<br>Uzaklık: <b>${fmtDist(dist)}</b> · Kerteriz: <b>${fmtBearing(brg)} (${compassDir(brg)})</b>`;
       }
     }
-        return `<b>${esc(u.sender)}</b> <span class="src-badge src-${esc(u.src)}">${esc(u.src)}</span><br>${u.lat.toFixed(6)}, ${u.lon.toFixed(6)}<br><span title="${esc(exactTime)}">${fmtMinutesAgo(u.ts)}</span>${relLine}<br>İz noktası: ${u.track.length}` +
+        const mLine = fmtMotion(u.motion);
+        return `<b>${esc(u.sender)}</b> <span class="src-badge src-${esc(u.src)}">${esc(u.src)}</span> ${presenceHtml(u.sender)}<br>${u.lat.toFixed(6)}, ${u.lon.toFixed(6)}<br><span title="${esc(exactTime)}">${fmtMinutesAgo(u.ts)}</span>${relLine}${mLine ? '<br>' + esc(mLine) : ''}<br>İz noktası: ${u.track.length}` +
       `<div class="ua-popup-actions">` +
+      `<button type="button" data-upact="dm" data-sender="${esc(u.sender)}" style="background:#0f766e;">Özel Mesaj</button>` +
       `<button type="button" data-upact="msg" data-sender="${esc(u.sender)}" style="background:#1d4ed8;">Mesaj Gönder</button>` +
       `<button type="button" data-upact="alert" data-sender="${esc(u.sender)}" style="background:#b91c1c;">Uyarı Gönder</button>` +
       `</div>`;
@@ -2813,12 +3293,14 @@
             <span style="display:flex;align-items:center;gap:6px;"><span style="width:9px;height:9px;border-radius:2px;background:${u.color};display:inline-block;"></span><b>${esc(u.sender)}</b></span>
             <span class="src-badge src-${u.src}">${u.src}</span>
           </div>
-          <div class="hint">${u.lat.toFixed(5)}, ${u.lon.toFixed(5)} · <span title="${esc(exactTime)}">${fmtMinutesAgo(u.ts)}</span> · ${u.track.length} nokta</div>
+          <div class="hint">${u.lat.toFixed(5)}, ${u.lon.toFixed(5)} · <span title="${esc(exactTime)}">${fmtMinutesAgo(u.ts)}</span> · ${u.track.length} nokta · ${presenceHtml(u.sender)}</div>
+          ${fmtMotion(u.motion) ? `<div class="hint" style="margin-top:2px;">${esc(fmtMotion(u.motion))}</div>` : ''}
           ${buildUserRelHtml(u)}
                     <div class="item-actions">
             <button class="sm" data-uact="zoom" data-sender="${esc(u.sender)}">Git</button>
             <button class="sm warn" data-uact="goto" data-sender="${esc(u.sender)}">Hedefe Git</button>
             <button class="sm primary" data-uact="msg" data-sender="${esc(u.sender)}">Mesaj Gönder</button>
+            <button class="sm" data-uact="dm" data-sender="${esc(u.sender)}" style="background:#0f766e;color:#fff;">Özel Mesaj</button>
             <button class="sm danger" data-uact="alert" data-sender="${esc(u.sender)}">Uyarı Gönder</button>
             <button class="sm" data-uact="gpx" data-sender="${esc(u.sender)}">.gpx</button>
             <button class="sm" data-uact="cleartrack" data-sender="${esc(u.sender)}">İz Sil</button>
@@ -2856,7 +3338,13 @@
   }
   setInterval(refreshUserAgesAndPopups, 30000);
 
-    function upsertUserPos(sender, lat, lon, ts, src) {
+  const USER_ARROW_MIN_MOVE_M = 25;
+  function makeUserArrowIcon(fill, deg) {
+    const html = `<svg width="26" height="26" viewBox="0 0 26 26" style="transform:rotate(${Number(deg).toFixed(1)}deg);display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));">` +
+      `<path d="M13 2 L22 23 L13 18 L4 23 Z" fill="${esc(fill)}" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+    return L.divIcon({ html, className: '', iconSize: [26, 26], iconAnchor: [13, 13], tooltipAnchor: [0, -6], popupAnchor: [0, -10] });
+  }
+    function upsertUserPos(sender, lat, lon, ts, src, motion = null) {
     if (!sender || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
     const safeTs = toEpochMs(ts) ?? Date.now();
     if ((Date.now() - safeTs) > USER_TTL_MS) return;
@@ -2866,9 +3354,18 @@
     const markerFill = src === 'FSK' ? '#a855f7' : color;
     appendTrackPoint(track, lat, lon, safeTs);
     if (prev?.marker) state.layers.users.removeLayer(prev.marker);
-    const marker = L.circleMarker([lat, lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: markerFill, fillOpacity: 0.95 })
+    // Son iki konum arası ≥ 25 m ise hareket yönünü (kerteriz) gösteren ok, değilse duran (daire) simgesi.
+    let headingDeg = null;
+    if (motion && Number.isFinite(motion.hdg) && Number.isFinite(motion.spd) && motion.spd > 0.5) headingDeg = motion.hdg;
+    else if (track.length >= 2) {
+      const a = track[track.length - 2], b = track[track.length - 1];
+      if (calcDistance(a.lat, a.lon, b.lat, b.lon) >= USER_ARROW_MIN_MOVE_M) headingDeg = calcBearing(a.lat, a.lon, b.lat, b.lon);
+    }
+    const marker = (headingDeg === null
+      ? L.circleMarker([lat, lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: markerFill, fillOpacity: 0.95 })
+      : L.marker([lat, lon], { icon: makeUserArrowIcon(markerFill, headingDeg), keyboard: false }))
       .bindTooltip(`${esc(sender)} [${src}]`, { permanent: true, direction: 'top', offset: [0,-8], className: 'user-label' });
-    const u = { sender, lat, lon, ts: safeTs, src, color, marker, track, trackLine: prev?.trackLine || null };
+    const u = { sender, lat, lon, ts: safeTs, src, color, marker, track, trackLine: prev?.trackLine || null, motion: motion || null };
         marker.bindPopup(() => buildUserPopupHtml(u));
     marker.on('popupopen', ev => {
       marker.setPopupContent(buildUserPopupHtml(u));
@@ -2882,6 +3379,7 @@
         if (typeof L !== 'undefined' && L.DomEvent) L.DomEvent.stopPropagation(e);
         const targetSender = btn.dataset.sender || u.sender;
         map.closePopup();
+        if (btn.dataset.upact === 'dm') { openChatWith(targetSender); return; }
         openUserActionDialog(btn.dataset.upact, targetSender);
       });
     });
@@ -3227,7 +3725,11 @@
     const username = $('mqttUser').value.trim();
     const password = $('mqttPass').value;
     const rawCid = $('mqttClientId').value.trim();
-    const clientId = rawCid || `sarweb-${username || 'anon'}-${randomHex(2)}`;
+    // Broker ACL'i yayına yalnızca …/u/${clientid}/# altında izin verir: bağlantı ClientID'si topic segmentiyle
+    // (getClientId) BİREBİR aynı olmalı, ek/sonek eklenirse tüm yayınlar sessizce reddedilir. Aynı çağrı adıyla
+    // iki cihaz bağlanırsa broker birini düşürür; web için ayrı bir çağrı adı kullanın (ör. "WebOnur").
+    const clientId = getClientId();
+    if (rawCid && rawCid !== clientId) log(`Bağlantı Client ID alanı yok sayıldı (${rawCid}); ACL gereği ${clientId} kullanılıyor.`, 'WARN');
     if (!host || !username || !password) { toast('Host, Kullanıcı Adı ve Parola gerekli.'); return; }
 
     state.mqttManualClose = false;
@@ -3244,6 +3746,7 @@
     let connectedOnce = false;
     client.on('connect', () => {
       connectedOnce = true;
+      state.retainedCleanupsThisSession = 0;
       state.mqttReconnectAttempt = 0;
       setMqttBadge('MQTT: Bağlı', 'ok');
       const subTopic = getSubTopic();
@@ -3253,6 +3756,7 @@
       });
       toast('MQTT bağlandı.');
       if ($('chkLiveMqttTrack').checked && state.myPos) maybePublishLiveMqttPos(state.myPos.lat, state.myPos.lon, true);
+      republishOwnObjects();
     });
     client.on('error', err => {
       const msg = (err && typeof err.code === 'number') ? connAckMsg(err.code) : (err?.message || 'Bağlantı hatası');
@@ -3269,7 +3773,7 @@
       clearMqttTimer();
       state.mqttReconnectTimer = setTimeout(() => { if (!state.mqttManualClose) connectMqttNow(); }, delayMs);
     });
-    client.on('message', (topic, payload) => handleIncomingMqtt(topic, payload.toString('utf8')));
+    client.on('message', (topic, payload, packet) => handleIncomingMqtt(topic, payload.toString('utf8'), Boolean(packet && packet.retain)));
   }
   $('btnMqttConnect').addEventListener('click', () => { state.mqttReconnectAttempt = 0; connectMqttNow(); });
   $('btnMqttDisconnect').addEventListener('click', () => {
@@ -3294,18 +3798,27 @@
     out.push(pts[pts.length - 1]);
     return out;
   }
-  function mqttPublish(suffix, payloadObj, qos, retain, isAuto = false) {
+  // Tek kayıt başına retained topic alan türler: …/<tip>/<id>
+  const MQTT_ITEM_TYPES = new Set(['poi', 'shape', 'alert', 'ack', 'msg', 'chat', 'rcpt']);
+  function buildMqttTopic(suffix, itemId, topicUser) {
+    const ops = getOpsId(), user = topicUser || getClientId();
+    if (!isValidMqttSegment(ops) || !isValidMqttSegment(user)) return null;
+    if (itemId != null) {
+      if (!MQTT_ITEM_TYPES.has(suffix) || !isValidMqttSegment(String(itemId))) return null;
+      return `sektor/v1/ops/${ops}/u/${user}/${suffix}/${itemId}`;
+    }
+    return `sektor/v1/ops/${ops}/u/${user}/${suffix}`;
+  }
+  // opts: { itemId, topicUser, onDone(err) }
+  function mqttPublish(suffix, payloadObj, qos, retain, isAuto = false, opts = {}) {
     if (!state.mqttClient || !state.mqttClient.connected) {
       if (isAuto) log(`Otomatik MQTT atlandı (${suffix}): bağlı değil.`, 'WARN');
       else toast('MQTT bağlı değil.');
       return false;
     }
     if (!outboundAllowed()) { log('MQTT giden hız sınırı (20/sn) aşıldı.', 'WARN'); return false; }
-    const ops = getOpsId(), user = $('mqttUser').value.trim();
-    if (!isValidMqttSegment(ops) || !isValidMqttSegment(user)) {
-      toast('Operasyon kodu veya Kullanıcı Adı geçersiz.'); return false;
-    }
-    const topic = `sektor/v1/ops/${ops}/u/${user}/${suffix}`;
+    const topic = buildMqttTopic(suffix, opts.itemId, opts.topicUser);
+    if (!topic) { toast('Operasyon kodu, ClientID (Ekip / Çağrı Adı) veya kayıt id geçersiz.'); return false; }
     const str = JSON.stringify(payloadObj);
     const byteLen = new TextEncoder().encode(str).length;
     if (byteLen < 2 || byteLen > APK_MAX_PAYLOAD_BYTES) {
@@ -3317,8 +3830,55 @@
         state.stats.tx++; updateStats();
         log(`TX MQTT → ${topic} (QoS=${qos}, retain=${retain}, ${byteLen} B)` + ($('chkRawMqtt').checked ? `\n  ${str}` : ''));
       }
+      if (typeof opts.onDone === 'function') { try { opts.onDone(err); } catch (_) {} }
     });
     return true;
+  }
+  // Boş retained mesaj: tombstone (silme) veya süresi dolmuş retained kaydın broker'dan temizlenmesi.
+  function mqttPublishEmptyRetained(topic, qos, why) {
+    if (!state.mqttClient || !state.mqttClient.connected || !topic) return false;
+    state.mqttClient.publish(topic, '', { qos, retain: true }, err => {
+      if (err) log(`TX MQTT boş retained hata (${topic}): ${err.message}`, 'ERR');
+      else { state.stats.tx++; updateStats(); log(`TX MQTT → ${topic} (boş retained • ${why})`); }
+    });
+    return true;
+  }
+  function publishObjectTombstone(obj) {
+    if (!state.mqttClient || !state.mqttClient.connected) return false;
+    const type = obj.kind === 'POI' ? 'poi' : 'shape';
+    const topics = new Set();
+    // Yeni biçim id: sahibin …/u/<Sahip>/<poi|shape>/<id> retained kopyası
+    if (objectOwnerFromId(obj.id)) {
+      const t = buildMqttTopic(type, String(obj.id || '').trim(), objectOwnerSegment(obj.id));
+      if (t) topics.add(t);
+    }
+    // Nesnenin geldiği topic (eski 7 parçalı …/poi, …/shape kayıtları dahil)
+    // Eski 7 parçalı topic tek retained kayıt tutar: yalnızca o topic'in en yeni nesnesi siliniyorsa temizle.
+    if (obj.mqttTopic) {
+      const isLegacy = obj.mqttTopic.split('/').length === 7;
+      const newerOnSameTopic = isLegacy && [...state.objects.values()].some(o =>
+        o !== obj && o.mqttTopic === obj.mqttTopic && Number(o.ts) > Number(obj.ts));
+      if (!newerOnSameTopic) topics.add(obj.mqttTopic);
+    }
+    topics.forEach(t => mqttPublishEmptyRetained(t, 1, 'herkesten silindi'));
+    return topics.size > 0;
+  }
+  const MAX_RETAINED_CLEANUPS_PER_SESSION = 100;
+  function clearExpiredRetained(topic, what) {
+    if (state.retainedCleanupsThisSession >= MAX_RETAINED_CLEANUPS_PER_SESSION) return;
+    if (!state.mqttClient || !state.mqttClient.connected) return;
+    state.retainedCleanupsThisSession++;
+    mqttPublishEmptyRetained(topic, 0, `süresi dolan ${what} temizlendi`);
+  }
+  // Bağlanınca kendi son 7 günlük nesnelerimizi yeniden retained yaz (broker kopyası kaybolduysa geri gelsin).
+  function republishOwnObjects() {
+    const cutoff = Date.now() - OBJECT_MAX_AGE_MS;
+    const own = [...state.objects.values()].filter(o =>
+      objectOwnerFromId(o.id) && isOwnObject(o) && Number(o.ts) >= cutoff && !isGeofencePoiTitle(o.title));
+    own.forEach((o, i) => setTimeout(() => {
+      if (state.objects.get(o.id) === o) publishObjectMqtt(o, true);
+    }, 150 * (i + 1)));
+    if (own.length) log(`Kendi nesnelerimiz broker'a yeniden yazılıyor: ${own.length} nesne`);
   }
   function publishMyPosMqtt(latVal, lonVal) {
     const lat = Number(Number(latVal).toFixed(7)), lon = Number(Number(lonVal).toFixed(7));
@@ -3327,7 +3887,16 @@
     const ts = Math.max(1, Math.floor(Date.now()));
     const id = makeObjectId('pos');
     markSent(id, ts);
-    mqttPublish('pos', { v: 1, type: 'pos', id, sender, ts, lat, lon }, 0, true, false);
+    const payload = { v: 1, type: 'pos', id, sender, ts, lat, lon };
+    // §12 isteğe bağlı alanlar (yalnızca GPS'ten gelen, bu konuma ait geçerli değerler)
+    const mo = state.myPos && state.myPos.motion;
+    if (mo && Math.abs(state.myPos.lat - latVal) < 1e-9 && Math.abs(state.myPos.lon - lonVal) < 1e-9) {
+      const r2 = v => Math.round(v * 100) / 100;
+      if (Number.isFinite(mo.spd) && mo.spd >= 0 && mo.spd <= 150) payload.spd = r2(mo.spd);
+      if (Number.isFinite(mo.alt) && mo.alt >= -500 && mo.alt <= 9000) payload.alt = r2(mo.alt);
+      if (Number.isFinite(mo.hdg) && mo.hdg >= 0 && mo.hdg < 360 && Number.isFinite(mo.spd) && mo.spd > 0.5) payload.hdg = r2(mo.hdg) % 360;
+    }
+    mqttPublish('pos', payload, 0, true, false);
   }
   $('btnPubMyPosMqtt').addEventListener('click', () => {
     if (!state.myPos) { toast('Önce kendi konumunuzu ayarlayın.'); return; }
@@ -3350,7 +3919,7 @@
         v: 1, type: 'poi', id: safeId, sender: safeSender, ts,
         icon: iconDef.key, title: String(obj.title || iconDef.label).slice(0, 120),
         note: String(obj.note || '').slice(0, 400), lat, lon
-      }, 1, false, isAuto);
+      }, 1, true, isAuto, { itemId: safeId, topicUser: objectOwnerSegment(safeId) });
     } else if (obj.kind === 'POLYGON' || obj.kind === 'POLYLINE' || obj.kind === 'BEARING_ARROW') {
       let pts = (Array.isArray(obj.pts) ? obj.pts : [])
         .map(p => Array.isArray(p) ? [Number(p[0]), Number(p[1])] : [Number(p?.lat), Number(p?.lon)])
@@ -3372,7 +3941,7 @@
         kind: obj.kind, title: String(obj.title || defTitle).slice(0, 120),
         color: hexToArgbInt(obj.color),
         pts: pts.map(([la, lo]) => [Number(la.toFixed(7)), Number(lo.toFixed(7))])
-      }, 1, false, isAuto);
+      }, 1, true, isAuto, { itemId: safeId, topicUser: objectOwnerSegment(safeId) });
     }
     if (ok) markSent(safeId, ts);
   }
@@ -3387,7 +3956,17 @@
       return null;
     }).filter(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
   }
-  function handleIncomingMqtt(topic, text) {
+  function removeObjectLocal(id) {
+    const obj = state.objects.get(id);
+    if (!obj) return null;
+    if (state.geofence.armedId === id) disarmGeofence();
+    if (state.goTo && state.goTo.active && state.goTo.id === id && typeof clearGoToTarget === 'function') clearGoToTarget();
+    if (obj.layer) state.layers.objects.removeLayer(obj.layer);
+    state.objects.delete(id);
+    renderLists();
+    return obj;
+  }
+  function handleIncomingMqtt(topic, text, isRetained = false) {
     const safeTopic = String(topic ?? '');
     const safeText = String(text ?? '');
     if (!inboundAllowed()) {
@@ -3400,8 +3979,13 @@
       return;
     }
 
+    // sektor/v1/ops/<ops>/u/<ClientID>/<tip>  veya  …/<tip>/<id>  (8. parça yalnız poi, shape, alert, ack, msg)
     const parts = safeTopic.split('/');
+    if ((parts.length !== 7 && parts.length !== 8) ||
+        parts[0] !== 'sektor' || parts[1] !== 'v1' || parts[2] !== 'ops' || parts[4] !== 'u') return;
     const rxOps = parts[3] || '', topicUser = parts[5] || '', leaf = (parts[6] || '').toLowerCase();
+    const itemId = parts.length === 8 ? parts[7] : null;
+    if (itemId !== null && (!MQTT_ITEM_TYPES.has(leaf) || !isValidMqttSegment(itemId))) return;
     const expectedOps = getOpsId();
     if (rxOps !== expectedOps) {
       if (!$('mqttListenAllOps').checked) {
@@ -3415,8 +3999,20 @@
       log(`⚠ Farklı ops kodu (teşhis): gelen="${rxOps}", seçili="${expectedOps}"`, 'WARN');
     }
 
+    // Boş payload = tombstone (oluşturan sildi) veya temizlenmiş retained kayıt.
+    if (safeText.length === 0) {
+      if (itemId && (leaf === 'poi' || leaf === 'shape')) {
+        const removed = removeObjectLocal(itemId);
+        if (removed) {
+          log(`RX MQTT SİLME: ${removed.title} herkesten silindi (${topicUser})`);
+          toast(`Silindi (${topicUser}): ${removed.title}`);
+        }
+      }
+      return;
+    }
+
     state.stats.rx++; updateStats();
-    if ($('chkRawMqtt').checked) log(`RX HAM ← ${safeTopic}\n  ${safeText.slice(0, 1200)}`);
+    if ($('chkRawMqtt').checked) log(`RX HAM ← ${safeTopic}${isRetained ? ' [retained]' : ''}\n  ${safeText.slice(0, 1200)}`);
     let data;
     try { data = JSON.parse(safeText); } catch { log(`RX JSON hatası (${safeTopic})`, 'WARN'); return; }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return;
@@ -3424,6 +4020,23 @@
     const sender = String(data.sender || topicUser || 'Bilinmiyor');
     const ts = Number(data.ts ?? data.timestampMs ?? Date.now());
     const type = String(data.type || leaf).toLowerCase();
+
+    // Süre aşımı: gönderici ts'ine göre. Ömrü geçmiş retained kayıt broker'dan temizlenir (oturum başına ≤100).
+    const kindKey = (leaf === 'geofence' || type === 'geofence') ? 'geofence' : (MQTT_ITEM_TYPES.has(leaf) || leaf === 'pos' ? leaf : type);
+    const maxAge = kindKey === 'geofence' ? GEOFENCE_ALERT_MAX_AGE_MS
+      : (kindKey === 'poi' && isGeofencePoiTitle(data.title)) ? GEOFENCE_ALERT_MAX_AGE_MS
+      : (kindKey === 'poi' || kindKey === 'shape') ? OBJECT_MAX_AGE_MS
+      : MESSAGE_MAX_AGE_MS;
+    if (Number.isFinite(ts) && (Date.now() - ts) > maxAge) {
+      log(`RX süresi dolmuş (${kindKey}, ${Math.floor((Date.now() - ts) / HOUR_MS)} saat önce): ${sender}`);
+      // Broker ACL yalnızca kendi u/<ClientID>/… topic'imize yazmaya izin verir: yalnızca kendi kaydımızı temizle.
+      if (isRetained && topicUser === getClientId()) clearExpiredRetained(safeTopic, kindKey);
+      return;
+    }
+    // Bağlanınca broker'dan gelen eski (retained) uyarı/mesaj: alarm yok, sessiz bildirim + liste.
+    const isMissed = isRetained;
+    const fromMe = topicUser.toLowerCase() === getClientId().toLowerCase();
+    if (!fromMe) markSeen(sender, topicUser, ts);
 
     if (leaf === 'geofence' || type === 'geofence') {
       const ev = `${sender}: ${data.event || 'EVENT'} (${data.sectorTitle || ''}) ${data.distanceMeters ? Math.round(data.distanceMeters)+'m' : ''} ${data.returnBearingDeg ? Math.round(data.returnBearingDeg)+'°' : ''}`;
@@ -3438,18 +4051,34 @@
     if (type === 'pos' || type === 'position' || leaf === 'pos') {
       const lat = Number(data.lat ?? data.latitude), lon = Number(data.lon ?? data.lng ?? data.longitude);
       if (!isValidApkCoord(lat, lon)) return;
-      upsertUserPos(sender, lat, lon, ts, 'MQTT');
+      if (fromMe) { log(`RX MQTT POS (kendi konumumuz, atlandı): ${sender}`); return; }
+      const optNum = (v, lo, hi, hiExcl) => {
+        if (v === null || v === undefined || v === '') return null;
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < lo || (hiExcl ? n >= hi : n > hi)) return null;
+        return n;
+      };
+      const motion = { spd: optNum(data.spd, 0, 150), alt: optNum(data.alt, -500, 9000), hdg: optNum(data.hdg, 0, 360, true) };
+      upsertUserPos(sender, lat, lon, ts, 'MQTT', motion);
       log(`RX MQTT POS: ${sender} (${lat.toFixed(5)}, ${lon.toFixed(5)})`);
     } else if (type === 'poi' || leaf === 'poi') {
+      if (fromMe && isGeofencePoiTitle(data.title)) return;
       const lat = Number(data.lat ?? data.latitude), lon = Number(data.lon ?? data.lng ?? data.longitude);
       if (!isValidApkCoord(lat, lon)) return;
       const iconDef = resolvePoiIcon(data.icon ?? data.iconName);
       upsertObject({
         id: data.id || makeObjectId('mpoi'), kind: 'POI', sender, ts, lat, lon,
         title: String(data.title || data.name || iconDef.label),
-        note: String(data.note || ''), iconName: iconDef.key, color: iconDef.color, src: 'MQTT'
+        note: String(data.note || ''), iconName: iconDef.key, color: iconDef.color, src: 'MQTT', mqttTopic: safeTopic
       });
       log(`RX MQTT POI: ${data.title || iconDef.label} [${iconDef.key}] (${sender})`);
+      if (isGeofencePoiTitle(data.title) && !fromMe) {
+        const isBreach = String(data.title).startsWith(GEOFENCE_BREACH_PREFIX);
+        const ev = `${isBreach ? 'EKİP İHLALİ' : 'SEKTÖRE DÖNDÜ'}: ${sender} — ${data.title}${data.note ? ' (' + data.note + ')' : ''}`;
+        log(`GEOFENCE (MQTT): ${ev}`, 'WARN');
+        toast((isBreach ? '⚠ ' : '✓ ') + ev, 6000);
+        if (isBreach) playRemoteAlertTone('WARNING');
+      }
     } else if (type === 'shape' || leaf === 'shape') {
       const kind = String(data.shapeKind || data.kind || '').toUpperCase();
       const pts = normPts(data.pts || data.coords || data.points);
@@ -3462,15 +4091,15 @@
         upsertObject({
           id: data.id || makeObjectId('mbrg'), kind: 'BEARING_ARROW', sender, ts,
           lat, lon, bearing: br, distance: dist, pts: pts.length >= 2 ? pts : [[lat, lon], calcDestination(lat, lon, br, dist)],
-          title: String(data.title || `Kerteriz ${br.toFixed(0)}°`), note: '', color, src: 'MQTT'
+          title: String(data.title || `Kerteriz ${br.toFixed(0)}°`), note: '', color, src: 'MQTT', mqttTopic: safeTopic
         });
         log(`RX MQTT KERTERİZ: ${data.title || br.toFixed(0)+'°'} (${sender})`);
       } else if (kind.includes('LINE') && pts.length >= 2) {
-        upsertObject({ id: data.id || makeObjectId('mlin'), kind: 'POLYLINE', sender, ts, pts, title: String(data.title || 'Rota'), note: '', color, src: 'MQTT' });
+        upsertObject({ id: data.id || makeObjectId('mlin'), kind: 'POLYLINE', sender, ts, pts, title: String(data.title || 'Rota'), note: '', color, src: 'MQTT', mqttTopic: safeTopic });
         log(`RX MQTT ÇİZGİ: ${data.title || ''} (${sender})`);
       } else if (pts.length >= 3) {
         const sid = data.id || makeObjectId('msec');
-        upsertObject({ id: sid, kind: 'POLYGON', sender, ts, pts, title: String(data.title || 'Sektör'), note: '', color, src: 'MQTT' });
+        upsertObject({ id: sid, kind: 'POLYGON', sender, ts, pts, title: String(data.title || 'Sektör'), note: '', color, src: 'MQTT', mqttTopic: safeTopic });
         if (state.geofence.armedId === sid) evaluateGeofence();
         log(`RX MQTT SEKTÖR: ${data.title || ''} (${sender})`);
       }
@@ -3489,7 +4118,9 @@
         if (data.lat == null || data.lon == null || !isValidApkCoord(la, lo)) return;
         lat = la; lon = lo;
       }
-      handleIncomingAlert({ alertId, sender: sender.slice(0, 40), target, severity: sevRaw, msg, lat, lon, ts, src: 'MQTT' });
+      chatOnAlert({ alertId, sender: sender.slice(0, 40), topicUser, target, severity: sevRaw, msg, ts, mine: fromMe, missed: isMissed });
+      if (fromMe) return;
+      handleIncomingAlert({ alertId, sender: sender.slice(0, 40), target, severity: sevRaw, msg, lat, lon, ts, src: 'MQTT', missed: isMissed });
     } else if (type === 'ack' || leaf === 'ack') {
       if (Number(data.v) !== 1 || typeof data.alertId !== 'string' || !data.alertId.trim() || data.alertId.trim().length > 64) return;
       const alertId = data.alertId.trim();
@@ -3497,7 +4128,9 @@
       if (target === null) return;
       const note = typeof data.note === 'string' ? data.note.slice(0, 160) : (data.note == null ? '' : null);
       if (note === null) return;
-      handleIncomingAlertAck({ alertId, sender: sender.slice(0, 40), target, note, ts, src: 'MQTT' });
+      chatOnAck({ id: String(data.id || ''), alertId, sender: sender.slice(0, 40), target, note, ts, mine: fromMe });
+      if (fromMe) return;
+      handleIncomingAlertAck({ alertId, sender: sender.slice(0, 40), target, note, ts, src: 'MQTT', missed: isMissed });
      } else if (type === 'msg' || leaf === 'msg') {
       if (Number(data.v) !== 1) return;
       const msgIdNum = Number(data.msgId);
@@ -3506,7 +4139,27 @@
       const target = typeof data.target === 'string' ? data.target.trim().slice(0, 40) : (data.target == null ? '' : null);
       if (target === null) return;
       const id = (typeof data.id === 'string' && data.id.trim()) ? data.id.trim().slice(0, 64) : `qm-${sender}-${ts}-${msgIdNum}`;
-      handleIncomingQuickMessage({ id, sender: sender.slice(0, 40), target, messageId: msgIdNum, ts, src: 'MQTT' });
+      if (fromMe) return;
+      handleIncomingQuickMessage({ id, sender: sender.slice(0, 40), target, messageId: msgIdNum, ts, src: 'MQTT', missed: isMissed });
+    } else if (leaf === 'chat') {
+      // §9: v=1, type=chat, id geçerli segment (8 parçalıda topic id'si ile aynı), sender 1–40, ts>0, text 1–500, target ≤40 (isteğe bağlı)
+      if (Number(data.v) !== 1 || String(data.type || '') !== 'chat') return;
+      const id = typeof data.id === 'string' ? data.id : '';
+      if (!isValidMqttSegment(id) || (itemId !== null && id !== itemId)) return;
+      const snd = typeof data.sender === 'string' ? data.sender.trim() : '';
+      if (!snd || snd.length > 40) return;
+      if (!(Number(data.ts) > 0)) return;
+      const text = typeof data.text === 'string' ? data.text.trim() : '';
+      if (!text || text.length > 500) return;
+      const target = typeof data.target === 'string' ? data.target.trim().slice(0, 40) : '';
+      chatOnChat({ id, sender: snd, topicUser, target, text, ts: Number(data.ts), mine: fromMe, missed: isMissed });
+    } else if (leaf === 'rcpt') {
+      // §11: teslim bilgisi
+      if (Number(data.v) !== 1 || String(data.type || '') !== 'rcpt') return;
+      const ref = typeof data.ref === 'string' ? data.ref.trim() : '';
+      const target = typeof data.target === 'string' ? data.target.trim() : '';
+      if (!ref || ref.length > 64 || !target || target.length > 40) return;
+      chatOnRcpt({ ref, target, sender, mine: fromMe });
     }
   }
 
@@ -3522,8 +4175,8 @@
     const t = String(target || '').trim().toLowerCase();
     if (!t) return true;
     const sn = ($('senderName') ? $('senderName').value.trim() : '').toLowerCase();
-    const mu = ($('mqttUser') ? $('mqttUser').value.trim() : '').toLowerCase();
-    return (sn && t === sn) || (mu && t === mu);
+    const cid = getClientId().toLowerCase();
+    return (sn && t === sn) || (cid && t === cid);
   }
     function resolveAlertLocation(modeOverride) {
     const mode = (typeof modeOverride === 'string' && modeOverride)
@@ -3743,8 +4396,10 @@
     if (state.rxQuickMsgsLog.length > 100) state.rxQuickMsgsLog.length = 100;
     renderRxQuickMsgs();
     const text = QUICK_MESSAGES[msgId];
-    log(`RX ${src} QUICK_MSG [${msgId}] "${text}" (${sender}${target ? ' -> ' + target : ''})`);
-    if (msgId === URGENT_QUICK_MSG_ID) {
+    log(`RX ${src} QUICK_MSG [${msgId}] "${text}" (${sender}${target ? ' -> ' + target : ''})${qm.missed ? ' [kaçırılan]' : ''}`);
+    if (qm.missed) {
+      toast(`Kaçırılan mesaj — ${sender}: ${text}`, 3000);
+    } else if (msgId === URGENT_QUICK_MSG_ID) {
       playQuickMsgAlertSignal();
       toast(`ACİL [${sender}]: ${text}`, 5000);
     } else {
@@ -3813,7 +4468,7 @@
 
     if (state.mqttClient && state.mqttClient.connected) {
       const payload = { v: 1, type: 'msg', id, sender, target, msgId, ts };
-      const ok = mqttPublish('msg', payload, 1, false, false);
+      const ok = mqttPublish('msg', payload, 1, true, false, { itemId: id });
       if (ok) {
         boundedCacheAdd(state.quickMsgDedupCache, id, 200);
         markSent(id, ts);
@@ -3871,6 +4526,11 @@
       log(`RX ${alert.src} ALERT (pasif, hedef=${alert.target}): ${alert.sender}: ${alert.msg.slice(0, 80)}`);
       return;
     }
+    if (alert.missed) {
+      log(`RX ${alert.src} ALERT [${alert.severity}] (kaçırılan, sessiz) (${alert.sender}): ${alert.msg}`);
+      toast(`Kaçırılan uyarı [${alert.severity}] — ${alert.sender}: ${alert.msg.slice(0, 80)}`, 4500);
+      return;
+    }
     log(`⚠ RX ${alert.src} ALERT [${alert.severity}] (${alert.sender}): ${alert.msg}`, 'WARN');
     state.pendingRemoteAlerts.push(alert);
     if (!state.activeRemoteAlert) {
@@ -3890,7 +4550,7 @@
     if (sent) {
       sent.acks.set(ack.sender || 'Bilinmiyor', { note: ack.note || '', ts: ack.ts || Date.now(), src: ack.src || 'MQTT' });
       renderSentAlertsList();
-      toast(`ACK alındı: ${ack.sender}${ack.note ? ' — ' + ack.note : ''}`, 4500);
+      if (!ack.missed) toast(`ACK alındı: ${ack.sender}${ack.note ? ' — ' + ack.note : ''}`, 4500);
     }
     log(`✓ RX ${ack.src} ACK (${ack.sender} → ${ack.alertId.slice(0, 14)}…)${ack.note ? ' : ' + ack.note : ''}`);
   }
@@ -3913,9 +4573,11 @@
     const payload = { v: 1, type: 'alert', id: alertId, sender, ts, target, severity, msg };
     if (loc) { payload.lat = loc.lat; payload.lon = loc.lon; }
     boundedCacheAdd(state.alertDedupCache, alertId, 200);
-    markSent(alertId, ts);
-    const ok = mqttPublish('alert', payload, 1, false, false);
+    // markSent yok: kendi uyarımızın broker'dan geri gelmesi ✓ (iletildi) sayılır (ACL düşürmesi PUBACK'te görünmez).
+    const ok = mqttPublish('alert', payload, 1, true, false, { itemId: alertId,
+      onDone: err => { if (err) chatSetStatus(alertId, 'error'); } });
     if (ok) {
+      chatOnAlert({ alertId, sender, topicUser: getClientId(), target, severity, msg, ts, mine: true, missed: false, status: 'pending' });
       recordSentAlert(alertId, target, severity, msg, 'MQTT');
       if (!ov && $('alertMsg')) $('alertMsg').value = '';
       toast(target ? `MQTT uyarı gönderildi: ${target}` : 'MQTT uyarı ekibe gönderildi.');
@@ -3964,7 +4626,8 @@
       const payload = { v: 1, type: 'ack', id: ackId, sender, ts, alertId: cur.alertId.slice(0, 64), target };
       if (note) payload.note = note;
       markSent(ackId, ts);
-      mqttPublish('ack', payload, 1, false, false);
+      mqttPublish('ack', payload, 1, true, false, { itemId: ackId });
+      chatOnAck({ id: ackId, alertId: cur.alertId.slice(0, 64), sender, target, note, ts, mine: true });
       toast('ACK (MQTT) gönderildi.');
         } else if (state.rx4FskEnabled || state.rx2FskEnabled || state.rxRunning) {
       const mode = (state.rx4FskEnabled && state.rx2FskEnabled) ? normalizeModMode(state.txMode) : state.rx4FskEnabled ? '4FSK' : state.rx2FskEnabled ? '2FSK' : state.txMode;
